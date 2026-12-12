@@ -1,0 +1,2236 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Khamthaleso MCI 2026 | ระบบแผนที่ 3 มิติและจำลองอุบัติเหตุหมู่ รพ.ขามทะเลสอ</title>
+
+  <!-- Google Fonts: Prompt & Sarabun -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Three.js r128 + OrbitControls + GLTFLoader -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+  <style>
+    :root {
+      --font-heading: 'Prompt', sans-serif;
+      --font-body: 'Sarabun', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-body);
+      background-color: #0b1120;
+      color: #f8fafc;
+      user-select: none;
+    }
+
+    h1, h2, h3, h4, .font-heading {
+      font-family: var(--font-heading);
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+
+    .label-3d {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 2px 7px;
+      border-radius: 9999px;
+      font-family: var(--font-heading);
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      transition: opacity 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .label-3d.zone-red { background: rgba(220, 38, 38, 0.92); color: #fff; border-color: #fca5a5; }
+    .label-3d.zone-yellow { background: rgba(234, 179, 8, 0.95); color: #0f172a; border-color: #fef08a; }
+    .label-3d.zone-green { background: rgba(22, 163, 74, 0.92); color: #fff; border-color: #86efac; }
+    .label-3d.zone-black { background: rgba(30, 58, 138, 0.94); color: #fff; border-color: #93c5fd; }
+    .label-3d.zone-pink { background: rgba(219, 39, 119, 0.92); color: #fff; border-color: #fbcfe8; }
+    .label-3d.zone-dental { background: rgba(13, 148, 136, 0.92); color: #fff; border-color: #99f6e4; }
+    .label-3d.zone-admin { background: rgba(124, 58, 237, 0.92); color: #fff; border-color: #ddd6fe; }
+    .label-3d.zone-ipd { background: rgba(180, 83, 9, 0.92); color: #fff; border-color: #fcd34d; }
+    .label-3d.zone-support { background: rgba(15, 23, 42, 0.82); color: #e2e8f0; border-color: rgba(148, 163, 184, 0.4); }
+
+    .casualty-badge-3d {
+      position: absolute;
+      transform: translate(-50%, -125%);
+      padding: 4px 10px;
+      border-radius: 10px;
+      font-family: var(--font-heading);
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      border: 2px solid #fff;
+      animation: bounceBadge 1.4s infinite ease-in-out;
+      display: none;
+      align-items: center;
+      gap: 5px;
+    }
+
+    @keyframes bounceBadge {
+      0%, 100% { transform: translate(-50%, -125%) scale(1); }
+      50% { transform: translate(-50%, -142%) scale(1.06); }
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.6); border-radius: 9999px; }
+
+    @keyframes sirenPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+      50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+    }
+    .siren-active { animation: sirenPulse 1.2s infinite; }
+
+    .slide-panel-right, .slide-panel-left {
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+    }
+  </style>
+</head>
+<body class="overflow-hidden">
+
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Floating 3D Labels Layer -->
+  <div id="labels-layer"></div>
+
+  <!-- Top Header HUD -->
+  <header class="fixed top-2 left-2 right-2 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & GPS -->
+    <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto max-w-full">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-600 to-rose-700 flex items-center justify-center shadow-lg shrink-0 relative">
+        <i class="fa-solid fa-hospital text-white text-lg"></i>
+        <span id="header-siren-dot" class="hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-400 siren-active"></span>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-sm sm:text-base font-bold text-white tracking-wide truncate">Khamthaleso MCI 2026</h1>
+          <span id="active-plan-pill" class="text-[11px] font-heading font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            สถานะปกติ
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5 text-[11px] text-slate-300 truncate">
+          <i class="fa-solid fa-location-dot text-rose-400"></i>
+          <span class="truncate">รพ.ขามทะเลสอ • ถ.2068 • XW8X+66 (14.96575°N, 101.94802°E)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Controls -->
+    <div class="flex items-center gap-1.5 flex-wrap pointer-events-auto">
+      <!-- Shift & Lighting Selector -->
+      <div class="glass-panel rounded-xl p-1 flex items-center gap-1">
+        <button onclick="setShift('day')" id="btn-shift-day" class="px-2.5 py-1.5 rounded-lg text-xs font-heading font-medium transition flex items-center gap-1.5 bg-sky-600 text-white shadow">
+          <i class="fa-solid fa-sun text-amber-300"></i><span class="hidden lg:inline">ในเวลา (08-16)</span>
+        </button>
+        <button onclick="setShift('afternoon')" id="btn-shift-afternoon" class="px-2.5 py-1.5 rounded-lg text-xs font-heading font-medium transition flex items-center gap-1.5 text-slate-300 hover:bg-slate-700/60">
+          <i class="fa-solid fa-cloud-sun text-orange-400"></i><span class="hidden lg:inline">เวรบ่าย (16-00)</span>
+        </button>
+        <button onclick="setShift('night')" id="btn-shift-night" class="px-2.5 py-1.5 rounded-lg text-xs font-heading font-medium transition flex items-center gap-1.5 text-slate-300 hover:bg-slate-700/60">
+          <i class="fa-solid fa-moon text-indigo-300"></i><span class="hidden lg:inline">เวรดึก (00-08)</span>
+        </button>
+      </div>
+
+      <!-- Cutaway Roof Toggle -->
+      <button onclick="toggleRoof()" id="btn-toggle-roof" class="glass-panel hover:bg-slate-700/80 text-amber-300 px-3 py-2 rounded-xl text-xs font-heading font-semibold flex items-center gap-1.5 transition border border-amber-400/40" title="เปิด/ปิดหลังคาอาคารหลัก (Cutaway View)">
+        <i class="fa-solid fa-house-crack"></i>
+        <span id="roof-btn-label" class="hidden sm:inline">ปิดหลังคา</span>
+      </button>
+
+      <!-- Google Maps -->
+      <button onclick="openMapModal()" class="glass-panel hover:bg-slate-700/80 text-white px-3 py-2 rounded-xl text-xs font-heading font-medium flex items-center gap-1.5 transition" title="ดูพิกัด Google Maps จริง">
+        <i class="fa-solid fa-map-location-dot text-emerald-400"></i>
+        <span class="hidden md:inline">Google Maps</span>
+      </button>
+
+      <!-- GLTF Upload -->
+      <label class="glass-panel hover:bg-slate-700/80 text-white px-3 py-2 rounded-xl text-xs font-heading font-medium flex items-center gap-1.5 transition cursor-pointer" title="นำเข้าโมเดล 3 มิติ (.glb / .gltf)">
+        <i class="fa-solid fa-cube text-cyan-400"></i>
+        <span class="hidden md:inline">โหลด 3D</span>
+        <input type="file" id="gltf-file-input" accept=".glb,.gltf" class="hidden" />
+      </label>
+
+      <!-- Toggle Labels -->
+      <button onclick="toggleLabels()" id="btn-toggle-labels" class="glass-panel hover:bg-slate-700/80 text-sky-300 px-3 py-2 rounded-xl text-xs font-heading font-medium flex items-center gap-1.5 transition" title="แสดง/ซ่อนป้ายชื่อ">
+        <i class="fa-solid fa-tags"></i>
+      </button>
+
+      <!-- Toggle Simulator Panel -->
+      <button onclick="toggleSimulatorPanel()" class="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white px-3 py-2 rounded-xl text-xs font-heading font-semibold flex items-center gap-1.5 shadow-lg transition">
+        <i class="fa-solid fa-truck-medical"></i>
+        <span>จำลองซ้อมแผน</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Collapsible Panel: MCI Drill Simulator -->
+  <aside id="simulator-panel" class="slide-panel-left fixed top-16 left-2 bottom-16 w-[320px] max-w-[calc(100vw-16px)] z-20 glass-panel rounded-2xl flex flex-col overflow-hidden">
+    <div class="px-4 py-3 border-b border-slate-700/70 flex items-center justify-between bg-slate-900/50">
+      <div class="flex items-center gap-2">
+        <i class="fa-solid fa-bell text-red-500"></i>
+        <h2 class="text-sm font-bold text-white">จำลองซ้อมอุบัติเหตุหมู่ (MCI)</h2>
+      </div>
+      <button onclick="toggleSimulatorPanel()" class="w-7 h-7 rounded-lg hover:bg-slate-700/70 flex items-center justify-center text-slate-400 hover:text-white transition">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="p-3.5 overflow-y-auto custom-scroll flex-1 space-y-3.5">
+      <!-- Presets -->
+      <div>
+        <div class="text-[11px] font-heading text-slate-400 mb-1.5">เลือกสถานการณ์จำลองด่วน</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="applyPlanPreset(1)" class="py-1.5 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-heading font-semibold transition">
+            แผน 1<br><span class="text-[10px] font-normal text-amber-200/80">5-10 ราย</span>
+          </button>
+          <button onclick="applyPlanPreset(2)" class="py-1.5 px-2 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/40 text-orange-300 text-xs font-heading font-semibold transition">
+            แผน 2<br><span class="text-[10px] font-normal text-orange-200/80">11-15 ราย</span>
+          </button>
+          <button onclick="applyPlanPreset(3)" class="py-1.5 px-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/50 text-red-300 text-xs font-heading font-semibold transition">
+            แผน 3<br><span class="text-[10px] font-normal text-red-200/80">&gt;15 ราย</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Casualty Counters -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between text-[11px] font-heading text-slate-400">
+          <span>จำนวนผู้บาดเจ็บแยกตามโซนสี</span>
+          <span id="sim-total-count" class="text-white font-bold">รวม 0 ราย</span>
+        </div>
+
+        <div class="flex items-center justify-between bg-red-950/40 border border-red-500/30 rounded-xl px-3 py-2">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-red-500"></span>
+            <div>
+              <div class="text-xs font-heading font-semibold text-red-200">สีแดง (ER)</div>
+              <div class="text-[10px] text-red-300/80">รุนแรง เร่งด่วน • Score 0-10</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="adjustCasualty('red', -1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">-</button>
+            <span id="count-red" class="w-6 text-center text-sm font-heading font-bold text-white">0</span>
+            <button onclick="adjustCasualty('red', 1)" class="w-7 h-7 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold">+</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between bg-yellow-950/35 border border-yellow-500/30 rounded-xl px-3 py-2">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-yellow-400"></span>
+            <div>
+              <div class="text-xs font-heading font-semibold text-yellow-200">สีเหลือง (OPD)</div>
+              <div class="text-[10px] text-yellow-300/80">ปานกลาง • Score 11</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="adjustCasualty('yellow', -1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">-</button>
+            <span id="count-yellow" class="w-6 text-center text-sm font-heading font-bold text-white">0</span>
+            <button onclick="adjustCasualty('yellow', 1)" class="w-7 h-7 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-slate-900 font-bold">+</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between bg-emerald-950/35 border border-emerald-500/30 rounded-xl px-3 py-2">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+            <div>
+              <div class="text-xs font-heading font-semibold text-emerald-200">สีเขียว (หน้า NCD)</div>
+              <div class="text-[10px] text-emerald-300/80">เล็กน้อย เดินได้ • Score 12</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="adjustCasualty('green', -1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">-</button>
+            <span id="count-green" class="w-6 text-center text-sm font-heading font-bold text-white">0</span>
+            <button onclick="adjustCasualty('green', 1)" class="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">+</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between bg-blue-950/45 border border-blue-500/35 rounded-xl px-3 py-2">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-blue-700 border border-blue-300"></span>
+            <div>
+              <div class="text-xs font-heading font-semibold text-blue-200">สีดำ/น้ำเงิน (PCU clinic)</div>
+              <div class="text-[10px] text-blue-300/80">เสียชีวิต/สิ้นหวัง รอชันสูตร</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="adjustCasualty('black', -1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">-</button>
+            <span id="count-black" class="w-6 text-center text-sm font-heading font-bold text-white">0</span>
+            <button onclick="adjustCasualty('black', 1)" class="w-7 h-7 rounded-lg bg-blue-700 hover:bg-blue-600 text-white font-bold">+</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Auto-Calculated Plan Box -->
+      <div class="rounded-xl p-3 bg-slate-800/70 border border-slate-700 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-heading font-semibold text-slate-300">ระดับแผนที่แนะนำ:</span>
+          <span id="plan-level-badge" class="text-xs font-heading font-bold px-2 py-0.5 rounded-md bg-slate-700 text-slate-200">สถานะปกติ</span>
+        </div>
+        <p id="plan-announce-text" class="text-[11px] text-slate-300 leading-relaxed">
+          เกณฑ์ประกาศแผน: ผู้บาดเจ็บตั้งแต่ 5 รายขึ้นไป (พิจารณาจำนวนผู้ป่วยสีแดงเป็นเกณฑ์แรก)
+        </p>
+        <div id="ambulance-loop-status" class="hidden text-[11px] font-heading font-semibold text-amber-300 flex items-center gap-1.5 pt-1 border-t border-slate-700/80">
+          <i class="fa-solid fa-bullhorn animate-pulse"></i>
+          <span id="ambulance-loop-text">รถ Ambulance ออกจากจุดจอด มุ่งหน้าเขตบ้านพัก...</span>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button onclick="toggleDrill()" id="btn-start-drill" class="col-span-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-heading font-semibold text-xs shadow-lg flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-play"></i>
+          <span>เริ่มจำลองแผน MCI (Start Drill)</span>
+        </button>
+        <button onclick="resetDrill()" class="col-span-2 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-heading font-medium text-xs flex items-center justify-center gap-1.5 transition border border-slate-700">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span>รีเซ็ตข้อมูลซ้อมแผน</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Slide-over Panel: Building & Zone Detail -->
+  <aside id="detail-panel" class="slide-panel-right translate-x-[120%] opacity-0 fixed top-16 right-2 bottom-16 w-[365px] max-w-[calc(100vw-16px)] z-20 glass-panel rounded-2xl flex flex-col overflow-hidden">
+    <div class="px-4 py-3 border-b border-slate-700/70 flex items-start justify-between gap-2 bg-slate-900/60">
+      <div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span id="detail-zone-badge" class="text-[10px] font-heading font-bold px-2 py-0.5 rounded-full">โซนสีแดง</span>
+          <span id="detail-shift-tag" class="text-[10px] font-heading px-2 py-0.5 rounded-full bg-slate-800 text-sky-300 border border-slate-700">ในเวลาราชการ</span>
+        </div>
+        <h2 id="detail-title" class="text-base font-bold text-white mt-1">ห้องอุบัติเหตุ-ฉุกเฉิน (ER)</h2>
+        <div id="detail-gps" class="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+          <i class="fa-solid fa-crosshairs text-sky-400"></i> <span>14.96582° N, 101.94790° E</span>
+        </div>
+      </div>
+      <button onclick="closeDetailPanel()" class="w-8 h-8 rounded-lg hover:bg-slate-700/70 flex items-center justify-center text-slate-400 hover:text-white transition shrink-0">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="p-4 overflow-y-auto custom-scroll flex-1 space-y-3.5 text-xs leading-relaxed">
+      <div class="rounded-xl p-3 bg-slate-800/70 border border-slate-700/80">
+        <div class="font-heading font-semibold text-white mb-1 flex items-center gap-1.5">
+          <i class="fa-solid fa-heart-pulse text-rose-400"></i>
+          <span>เกณฑ์การคัดแยก / หน้าที่หลักของจุดบริการ</span>
+        </div>
+        <p id="detail-triage-text" class="text-slate-200"></p>
+      </div>
+
+      <div class="rounded-xl p-3 bg-slate-800/70 border border-slate-700/80">
+        <div class="font-heading font-semibold text-white mb-1 flex items-center gap-1.5">
+          <i class="fa-solid fa-user-doctor text-sky-400"></i>
+          <span>ผู้รับผิดชอบและอัตรากำลัง (ตามช่วงเวร & แผน)</span>
+        </div>
+        <ul id="detail-roles-list" class="list-disc pl-4 space-y-1 text-slate-200"></ul>
+      </div>
+
+      <div class="rounded-xl p-3 bg-slate-800/70 border border-slate-700/80">
+        <div class="font-heading font-semibold text-white mb-1 flex items-center gap-1.5">
+          <i class="fa-solid fa-kit-medical text-emerald-400"></i>
+          <span>การจัดเตรียมอุปกรณ์ / เครื่องมือ</span>
+        </div>
+        <ul id="detail-equip-list" class="list-disc pl-4 space-y-1 text-slate-200"></ul>
+      </div>
+
+      <div class="rounded-xl p-3 bg-slate-800/70 border border-slate-700/80">
+        <div class="font-heading font-semibold text-white mb-1 flex items-center gap-1.5">
+          <i class="fa-solid fa-file-medical text-cyan-400"></i>
+          <span>ระบบ Flow เวชระเบียน (MC Card / HOSxP)</span>
+        </div>
+        <p class="text-[11px] text-slate-300">
+          จุดคัดกรองคล้อง MC Card (HN ชั่วคราว) ที่ข้อมือ → แยกโซนและบันทึกการรักษา → รับยาที่ห้องยา → ส่งคืนห้องบัตรเปิด HN จริงใน HOSxP → ส่ง ER บันทึกข้อมูลสมบูรณ์
+        </p>
+      </div>
+
+      <div class="rounded-xl p-3 bg-slate-800/70 border border-slate-700/80">
+        <div class="font-heading font-semibold text-white mb-1.5 flex items-center justify-between">
+          <span class="flex items-center gap-1.5"><i class="fa-solid fa-note-sticky text-amber-400"></i> บันทึกประจำจุด (LocalStorage)</span>
+          <span id="note-saved-indicator" class="text-[10px] text-emerald-400 opacity-0 transition-opacity">บันทึกแล้ว ✓</span>
+        </div>
+        <textarea id="detail-note-input" rows="3" placeholder="พิมพ์บันทึกการซ้อมแผน หรือรายการตรวจสอบเพิ่มเติมสำหรับจุดนี้..." class="w-full rounded-lg bg-slate-900/90 border border-slate-700 p-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 resize-none"></textarea>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Camera & Quick Focus Controls -->
+  <footer class="fixed bottom-2 left-2 right-2 z-20 flex flex-wrap items-center justify-center gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-2 py-1.5 flex items-center gap-1 pointer-events-auto overflow-x-auto max-w-full">
+      <button onclick="setCameraView('iso')" class="px-3 py-1.5 rounded-xl hover:bg-slate-700/80 text-xs font-heading font-medium text-white flex items-center gap-1.5 transition whitespace-nowrap">
+        <i class="fa-solid fa-cubes text-sky-400"></i> Isometric (รีเซ็ต)
+      </button>
+      <div class="w-px h-5 bg-slate-700"></div>
+      <button onclick="setCameraView('top')" class="px-3 py-1.5 rounded-xl hover:bg-slate-700/80 text-xs font-heading font-medium text-slate-200 flex items-center gap-1.5 transition whitespace-nowrap">
+        <i class="fa-solid fa-satellite text-emerald-400"></i> มุมสูง (ดาวเทียม)
+      </button>
+      <button onclick="setCameraView('front')" class="px-3 py-1.5 rounded-xl hover:bg-slate-700/80 text-xs font-heading font-medium text-slate-200 flex items-center gap-1.5 transition whitespace-nowrap">
+        <i class="fa-solid fa-road text-amber-400"></i> ด้านหน้า (ถ.2068)
+      </button>
+      <button onclick="setCameraView('side')" class="px-3 py-1.5 rounded-xl hover:bg-slate-700/80 text-xs font-heading font-medium text-slate-200 flex items-center gap-1.5 transition whitespace-nowrap">
+        <i class="fa-solid fa-arrows-left-right text-purple-400"></i> ด้านข้าง
+      </button>
+      <div class="w-px h-5 bg-slate-700"></div>
+      <button onclick="focusBuilding('DENTAL_F1')" class="px-2.5 py-1.5 rounded-xl hover:bg-slate-700/80 text-xs font-heading font-medium text-teal-300 flex items-center gap-1.5 transition whitespace-nowrap">
+        <i class="fa-solid fa-tooth"></i> ทันตกรรม/บริหาร
+      </button>
+      <button onclick="focusBuilding('IPD')" class="px-2.5 py-1.5 rounded-xl hover:bg-slate-700/80 text-xs font-heading font-medium text-amber-300 flex items-center gap-1.5 transition whitespace-nowrap">
+        <i class="fa-solid fa-bed-pulse"></i> IPD
+      </button>
+      <button onclick="focusBuilding('STAFF_QUARTERS')" class="px-2.5 py-1.5 rounded-xl hover:bg-slate-700/80 text-xs font-heading font-medium text-rose-300 flex items-center gap-1.5 transition whitespace-nowrap">
+        <i class="fa-solid fa-house-chimney"></i> เขตบ้านพัก
+      </button>
+    </div>
+  </footer>
+
+  <!-- Google Maps Modal -->
+  <div id="map-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-4 py-3 border-b border-slate-700 flex items-center justify-between bg-slate-900/80">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-map-location-dot text-emerald-400"></i>
+            พิกัดอ้างอิงจริง: โรงพยาบาลขามทะเลสอ (Google Maps)
+          </h3>
+          <p class="text-[11px] text-slate-400">Plus Code: XW8X+66 ขามทะเลสอ อ.ขามทะเลสอ จ.นครราชสีมา • 14.96575° N, 101.94802° E</p>
+        </div>
+        <button onclick="closeMapModal()" class="w-8 h-8 rounded-lg hover:bg-slate-700 flex items-center justify-center text-slate-300">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="relative w-full h-[400px] bg-slate-900">
+        <iframe
+          src="https://maps.google.com/maps?q=14.96575,101.94802&z=17&t=k&output=embed"
+          class="w-full h-full border-0"
+          allowfullscreen=""
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade">
+        </iframe>
+      </div>
+      <div class="px-4 py-3 bg-slate-900/80 border-t border-slate-700 flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs text-slate-300">โครงสร้าง 3 มิติอ้างอิงตามภาพถ่ายดาวเทียมโรงพยาบาลขามทะเลสอ ถนน 2068</span>
+        <a href="https://maps.app.goo.gl/9rEfjfmJUJ66rC9L9" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-heading font-semibold flex items-center gap-2 transition">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> เปิดใน Google Maps
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl glass-panel text-xs font-heading font-medium text-white shadow-2xl opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2">
+    <i class="fa-solid fa-circle-info text-sky-400"></i>
+    <span id="toast-msg">ข้อความแจ้งเตือน</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. COMPLETE HOSPITAL MCI DATA (SATELLITE LAYOUT + MCI PLAN 69)
+    // =========================================================================
+    const HOSPITAL_ZONES = {
+      // --- MAIN HOSPITAL BUILDING ZONES ---
+      ER: {
+        id: 'ER',
+        name: 'ห้องอุบัติเหตุ-ฉุกเฉิน (ER)',
+        shortLabel: 'ER (สีแดง)',
+        zoneType: 'red',
+        zoneBadge: 'โซนสีแดง • บาดเจ็บรุนแรง',
+        gps: '14.96592° N, 101.94788° E',
+        triage: 'ผู้บาดเจ็บประเภทที่ 1 (สีแดง) บาดเจ็บรุนแรง เร่งด่วน: ภาวะ Shock, เสียเลือดมาก, มีเลือด/ลมในช่องปอด, บาดเจ็บอวัยวะหลายแห่ง, ระดับความรู้สึกตัวเปลี่ยนแปลง, Triage Sort Score 0-10',
+        roles: {
+          day: ['แพทย์เวร ER (แผน 2-3 เพิ่มแพทย์เวร OPD) ช่วยผู้ป่วยหนักประเภท 1', 'พยาบาล ER (แผน 3 เพิ่มพยาบาล OPD และ IPD)', 'พนักงานผู้ช่วย ER: Circulate ในห้อง ER และรับแจ้งข่าว/สรุปรายงาน'],
+          afternoon: ['แพทย์เวร + พยาบาลหัวหน้าเวร ER บริหารจัดการโซนสีแดง', 'พยาบาล ER ที่ตามเสริมบ้านพัก + พนักงานผู้ช่วย ER', 'ประสาน 1669, พขร.มือ 1, แพทย์เวร, สภ.ขามทะเลสอ, ปภ.ขามทะเลสอ, IPD, On call, ห้องยา'],
+          night: ['แพทย์เวร + พยาบาลหัวหน้าเวร ER + พยาบาล ER ตามเสริม (แผน 3 เพิ่มพยาบาล IPD)', 'เก็บทรัพย์สินผู้ป่วยไม่รู้สึกตัวและบันทึกแบบฟอร์ม']
+        },
+        equipment: ['เคลื่อนย้ายเตียงออกจากห้องเหลือเตียง 2 เตียง (ในเวลาราชการ)', 'จัดเตรียมอุปกรณ์และเครื่องมือแพทย์ฉุกเฉินตามสถานการณ์', 'ตะแกรงรองล้างแผล 2 อัน', 'ส่ง Mayo 1 ตัว ไปบริเวณรับผู้ป่วยบาดเจ็บปานกลาง (OPD)', 'จัดเตรียมโทรโข่งไปที่จุดคัดกรอง (Triage)']
+      },
+      PROCEDURE: {
+        id: 'PROCEDURE',
+        name: 'ห้องหัตถการ (ภายใน ER)',
+        shortLabel: 'ห้องหัตถการ',
+        zoneType: 'red',
+        zoneBadge: 'ส่วนขยาย ER • โซนสีแดง',
+        gps: '14.96598° N, 101.94782° E',
+        triage: 'พื้นที่ทำหัตถการฉุกเฉินช่วยชีวิต ห้ามเลือด ใส่ท่อช่วยหายใจ ใส่ท่อระบายทรวงอก (ICD) และเย็บแผลเร่งด่วน',
+        roles: {
+          day: ['แพทย์เวร ER และพยาบาล ER ปฏิบัติหัตถการ', 'หน่วยจ่ายกลางสนับสนุน Set หัตถการ ก๊อส สำลี ถุงมือ'],
+          afternoon: ['แพทย์เวร + พยาบาล ER และพยาบาลเสริม'],
+          night: ['แพทย์เวร + พยาบาล ER และพยาบาลเสริมเวรดึก']
+        },
+        equipment: ['Set หัตถการฉุกเฉิน / Set เย็บแผล / Set ใส่ ICD', 'ตะแกรงรองล้างแผลและอุปกรณ์ห้ามเลือด']
+      },
+      ARI: {
+        id: 'ARI',
+        name: 'คลินิก ARI',
+        shortLabel: 'ARI',
+        zoneType: 'support',
+        zoneBadge: 'พื้นที่สนับสนุน / คัดแยก',
+        gps: '14.96592° N, 101.94798° E',
+        triage: 'รองรับผู้ป่วยทางเดินหายใจและแพทย์เวร ARI ร่วมตรวจรักษาผู้บาดเจ็บประเภทที่ 3 (สีเขียว)',
+        roles: {
+          day: ['แพทย์เวร ARI ช่วยตรวจวินิจฉัยผู้ป่วยประเภทที่ 3 (โซนสีเขียว)'],
+          afternoon: ['พื้นที่สำรองกรณีผู้บาดเจ็บล้นโซน'],
+          night: ['พื้นที่สำรองรองรับแผน 3']
+        },
+        equipment: ['อุปกรณ์ป้องกันส่วนบุคคล (PPE) และชุดตรวจเบื้องต้น']
+      },
+      LAB: {
+        id: 'LAB',
+        name: 'ห้องชันสูตรโรค (Lab)',
+        shortLabel: 'Lab',
+        zoneType: 'yellow',
+        zoneBadge: 'ฝ่ายสนับสนุน • ชันสูตร',
+        gps: '14.96594° N, 101.94810° E',
+        triage: 'ตรวจวิเคราะห์ทางห้องปฏิบัติการฉุกเฉิน (CBC, Cross-match เลือด) และช่วยสนับสนุนงานห้องบัตร',
+        roles: {
+          day: ['เจ้าหน้าที่ชันสูตรปฏิบัติงานตรวจ Lab ฉุกเฉิน และช่วยงานทำบัตร'],
+          afternoon: ['เจ้าหน้าที่ Lab สนับสนุนงานห้องบัตรและติดประกาศรายชื่อผู้บาดเจ็บ'],
+          night: ['เจ้าหน้าที่ Lab เวรดึก/ตามเสริม สนับสนุนการตรวจเลือดและงานเวชระเบียน']
+        },
+        equipment: ['ชุดเจาะเลือดฉุกเฉิน น้ำยาตรวจวิเคราะห์ และระบบส่งผลด่วน']
+      },
+      PCU_CLINIC: {
+        id: 'PCU_CLINIC',
+        name: 'ห้อง PCU Clinic',
+        shortLabel: 'PCU Clinic (สีดำ)',
+        zoneType: 'black',
+        zoneBadge: 'โซนสีดำ/น้ำเงิน • สิ้นหวัง/เสียชีวิต',
+        gps: '14.96582° N, 101.94812° E',
+        triage: 'ผู้บาดเจ็บประเภทที่ 4 (สีดำ/น้ำเงิน): เสียชีวิตก่อนมาถึงโรงพยาบาล หรือผู้บาดเจ็บหนักมากที่แพทย์ลงความเห็นว่าเสียชีวิตแล้ว เพื่อรอการชันสูตรพลิกศพ',
+        roles: {
+          day: ['แพทย์เวร ER + เจ้าหน้าที่ ER + เจ้าหน้าที่ตำรวจ ร่วมชันสูตรพลิกศพ', 'ฝ่ายบริหารงานทั่วไปจัดหาม่านกั้นและดูแลทรัพย์สิน'],
+          afternoon: ['แพทย์เวร + เจ้าหน้าที่ ER + ตำรวจ สภ.ขามทะเลสอ ชันสูตรพลิกศพ'],
+          night: ['แพทย์เวร + เจ้าหน้าที่ ER + ตำรวจ สภ.ขามทะเลสอ ชันสูตรพลิกศพ']
+        },
+        equipment: ['ม่านสำหรับกั้นผู้ป่วยเสียชีวิต (จากฝ่ายบริหารงานทั่วไป)', 'ถุงเก็บทรัพย์สินและแบบฟอร์มบันทึกรายการทรัพย์สิน']
+      },
+      TRIAGE: {
+        id: 'TRIAGE',
+        name: 'จุดคัดกรอง (Triage)',
+        shortLabel: 'จุด Triage',
+        zoneType: 'yellow',
+        zoneBadge: 'จุดคัดแยกผู้ป่วย',
+        gps: '14.96580° N, 101.94782° E',
+        triage: 'ประเมิน Triage Sort Score (GCS, RR, SBP) คล้องชุดประวัติอุบัติเหตุหมู่ (MC Card / HN ชั่วคราว) ที่ข้อมือ และแยกผู้บาดเจ็บเข้าสู่โซนสี แดง / เหลือง / เขียว / ดำ',
+        roles: {
+          day: ['หัวหน้ากลุ่มการพยาบาล / พยาบาลจุดคัดกรอง', 'แพทย์เวร ER ร่วมคัดกรองกรณีผู้บาดเจ็บจำนวนมาก'],
+          afternoon: ['พยาบาลหัวหน้าเวร ER คัดกรองรอ และพยาบาล ER On call'],
+          night: ['พยาบาลหัวหน้าเวร ER / พยาบาล IPD และบุคลากรที่ตามเสริม']
+        },
+        equipment: ['โทรโข่ง (จากแผนก ER)', 'กล่องใส่บัตรอุบัติเหตุหมู่ MC Card (จากห้องบัตร)', 'Triage Tag พร้อมสายคล้องข้อมือ และเครื่องวัด Vital Signs']
+      },
+      COMMANDER: {
+        id: 'COMMANDER',
+        name: 'ศูนย์บัญชาการ (Commander)',
+        shortLabel: 'Commander',
+        zoneType: 'pink',
+        zoneBadge: 'ศูนย์บัญชาการ (ICS)',
+        gps: '14.96580° N, 101.94790° E',
+        triage: 'ศูนย์อำนวยการ ตัดสินใจประกาศใช้แผน (แผน 1/2/3) สั่งการ ประสานงาน และติดตามสถานการณ์ภาพรวม',
+        roles: {
+          day: ['ผู้อำนวยการโรงพยาบาล (หรือผู้รักษาการแทน) เป็นผู้บัญชาการสถานการณ์', 'ประกาศเสียงตามสาย และสั่งรถ Ambulance เปิดไซเรนบริเวณบ้านพัก'],
+          afternoon: ['แพทย์เวร + พยาบาลหัวหน้าเวร ER ร่วมประเมินและประกาศใช้แผน', 'สั่ง พขร.มือ 2 นำรถ Ambulance เปิดไซเรนวิ่งวนบ้านพัก 3 รอบ'],
+          night: ['แพทย์เวร + พยาบาลหัวหน้าเวร ER ประเมินและประกาศใช้แผน', 'ประสาน 1669, สภ.ขามทะเลสอ, ปภ.ขามทะเลสอ']
+        },
+        equipment: ['วิทยุสื่อสารและโทรศัพท์สายตรงประสานงาน', 'กระดานติดตามยอดผู้บาดเจ็บแยกโซนสี']
+      },
+      CARD_ROOM: {
+        id: 'CARD_ROOM',
+        name: 'ห้องบัตร (เวชระเบียน)',
+        shortLabel: 'ห้องบัตร',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายสนับสนุน • เวชระเบียน',
+        gps: '14.96574° N, 101.94795° E',
+        triage: 'จัดทำและบริหารชุดประวัติเวชระเบียนอุบัติเหตุหมู่ (MC Card / HN ชั่วคราว) และเปิด HN จริงในระบบ HOSxP',
+        roles: {
+          day: ['พนักงานห้องบัตร / ห้องข้อมูล เตรียมกล่อง MC Card ไว้หน้า ER', 'ทำหน้าที่พนักงานวิทยุสื่อสาร และรวบรวมรายชื่อผู้บาดเจ็บติดประกาศหน้าห้อง ER'],
+          afternoon: ['พนักงานเปลห้องบัตร + บุคลากรเสริม (จนท. Lab, ทันตกรรม)', 'Key ข้อมูล HN สำหรับส่ง X-Ray และรวบรวม OPD Card ส่งห้องยา'],
+          night: ['พนักงานผู้ช่วย ER + พนักงานเปลห้องบัตร + บุคลากรตามเสริม']
+        },
+        equipment: ['กล่องใส่บัตรอุบัติเหตุหมู่ (MC Card) พร้อมซองพลาสติกและสายคล้องข้อมือ', 'ป้ายติดประกาศรายชื่อผู้บาดเจ็บหน้าห้อง ER']
+      },
+      QUALITY_CENTER: {
+        id: 'QUALITY_CENTER',
+        name: 'ศูนย์คุณภาพ',
+        shortLabel: 'ศูนย์คุณภาพ',
+        zoneType: 'support',
+        zoneBadge: 'ศูนย์ประสานงานคุณภาพ',
+        gps: '14.96574° N, 101.94805° E',
+        triage: 'ศูนย์ประสานงานมาตรฐานความปลอดภัยและการติดตามตัวชี้วัดระหว่างซ้อมแผนอุบัติเหตุหมู่',
+        roles: {
+          day: ['ทีมศูนย์คุณภาพร่วมสังเกตการณ์ ประสานงาน และสรุปบทเรียน (AAR)'],
+          afternoon: ['สนับสนุนการประสานงานข้อมูล'],
+          night: ['พื้นที่สนับสนุนการประสานงาน']
+        },
+        equipment: ['แบบประเมินการซ้อมแผนอุบัติเหตุหมู่ (AAR Checklist)']
+      },
+      OPD: {
+        id: 'OPD',
+        name: 'แผนกผู้ป่วยนอก (OPD)',
+        shortLabel: 'OPD (สีเหลือง)',
+        zoneType: 'yellow',
+        zoneBadge: 'โซนสีเหลือง • บาดเจ็บปานกลาง',
+        gps: '14.96566° N, 101.94785° E',
+        triage: 'ผู้บาดเจ็บประเภทที่ 2 (สีเหลือง) บาดเจ็บปานกลาง ไม่เร่งด่วน: กระดูกหักหลายตำแหน่งหรือแบบเปิด (Open Fx.), บาดเจ็บศีรษะแต่ยังรู้สึกตัว, สงสัยบาดเจ็บกระดูกคอและสันหลัง, Triage Sort Score 11',
+        roles: {
+          day: ['แพทย์เวร OPD (แผน 2-3 แพทย์เวร NCD) ตรวจวินิจฉัย', 'แผน 1: พยาบาล OPD • แผน 2: พยาบาล OPD, IPD • แผน 3: พยาบาล OPD, PCU'],
+          afternoon: ['พยาบาล IPD / เจ้าหน้าที่ที่มาเสริม + พนักงานผู้ช่วย IPD'],
+          night: ['พยาบาล IPD + บุคลากรที่ตามเสริม + พนักงานผู้ช่วย IPD']
+        },
+        equipment: ['Over bed 1 ตัว (จาก OPD)', 'Mayo 2 ตัว (จาก OPD) + 1 ตัว (จาก ER)', 'กล่องอุปกรณ์รับสาธารณภัย โซนสีเหลือง (นอกเวลาใช้จาก IPD)']
+      },
+      PHARMACY: {
+        id: 'PHARMACY',
+        name: 'ห้องยา (ฝ่ายเภสัชกรรม)',
+        shortLabel: 'ห้องยา',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายสนับสนุน • ยาและเวชภัณฑ์',
+        gps: '14.96554° N, 101.94785° E',
+        triage: 'สนับสนุนน้ำเกลือ น้ำยา และเวชภัณฑ์ตามจุดรักษาทุกโซน รวมถึงจัด-จ่ายยาตาม OPD Card และคีย์ข้อมูลยาในระบบ',
+        roles: {
+          day: ['เภสัชกร, จพง.เภสัชกรรม และคนงานห้องยา เตรียมน้ำยา/เวชภัณฑ์ และช่วยขนย้ายผู้ป่วย'],
+          afternoon: ['เจ้าหน้าที่ห้องยา + เจ้าหน้าที่ห้องยาตามเสริม เดินเติมน้ำเกลือ/น้ำยาตามจุด'],
+          night: ['เจ้าหน้าที่ห้องยาตามเสริม สนับสนุนยาและน้ำเกลือฉุกเฉิน']
+        },
+        equipment: ['ชุดน้ำเกลือ (IV Fluid), น้ำยาล้างแผล, ยาฉุกเฉิน และรถเข็นเติมเวชภัณฑ์']
+      },
+      NCD: {
+        id: 'NCD',
+        name: 'คลินิกโรคเรื้อรัง (หน้า NCD)',
+        shortLabel: 'NCD (สีเขียว)',
+        zoneType: 'green',
+        zoneBadge: 'โซนสีเขียว • บาดเจ็บเล็กน้อย',
+        gps: '14.96566° N, 101.94808° E',
+        triage: 'ผู้บาดเจ็บประเภทที่ 3 (สีเขียว) บาดเจ็บเล็กน้อย: ช่วยเหลือตัวเองได้ เดินได้, บาดแผลที่ไม่เสียเลือดมาก ห้ามเลือดได้, กระดูกหักธรรมดา (Closed Fx.), กล้ามเนื้อ/เอ็นเคล็ด, Triage Sort Score 12',
+        roles: {
+          day: ['แพทย์เวร NCD/ARI ตรวจรักษา', 'แผน 1: พยาบาล IPD, PCU • แผน 2-3: พยาบาล PCU, จนท.กายภาพ, สุขาภิบาล, แพทย์แผนไทย, ทันตกรรม'],
+          afternoon: ['บุคลากรที่ตามเสริม, OPD, PCU บริหารจัดการและดูแลผู้ป่วยโซนสีเขียว'],
+          night: ['บุคลากรที่ตามเสริม ดูแลทำแผลและสังเกตอาการผู้บาดเจ็บเล็กน้อย']
+        },
+        equipment: ['Over bed 2 ตัว และกล่องอุปกรณ์โซนสีเขียว (จาก IPD)', 'Mayo 1 ตัว และตะแกรงรองล้างแผล 1 อัน (จาก PCU ต.ขามทะเลสอ)']
+      },
+      XRAY: {
+        id: 'XRAY',
+        name: 'แผนกรังสีวิทยา (X-Ray)',
+        shortLabel: 'X-Ray',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายสนับสนุน • รังสีวินิจฉัย',
+        gps: '14.96556° N, 101.94802° E',
+        triage: 'ถ่ายภาพรังสีฉุกเฉิน กรณีทราบชื่อ-สกุลใช้ HN จริง หากไม่ทราบให้ใช้ HN MC ได้ทันที',
+        roles: {
+          day: ['เจ้าหน้าที่ฝ่ายรังสีเตรียมพร้อมรับผู้ป่วยอุบัติเหตุหมู่'],
+          afternoon: ['เจ้าหน้าที่ฝ่ายรังสีเวรบ่าย'],
+          night: ['เจ้าหน้าที่ฝ่ายรังสีเวรดึก']
+        },
+        equipment: ['เครื่องเอกซเรย์และระบบ PACS พร้อมใช้งาน 24 ชั่วโมง']
+      },
+      PCU: {
+        id: 'PCU',
+        name: 'ศูนย์สุขภาพชุมชน (PCU)',
+        shortLabel: 'PCU',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายสนับสนุน • ชุมชน',
+        gps: '14.96556° N, 101.94810° E',
+        triage: 'สนับสนุนอัตรากำลังพยาบาลและอุปกรณ์ไปยังโซนสีเขียว (หน้า NCD) และโซนสีเหลือง (แผน 3)',
+        roles: {
+          day: ['พยาบาล PCU ปฏิบัติงานโซนสีเขียว (แผน 1-2) และโซนสีเหลือง (แผน 3)'],
+          afternoon: ['บุคลากร PCU ที่ตามเสริมปฏิบัติงานโซนสีเขียว'],
+          night: ['บุคลากร PCU ตามเสริมกรณีประกาศแผน 3']
+        },
+        equipment: ['Mayo 1 ตัว และตะแกรงรองล้างแผล 1 อัน ส่งไปยังโซนสีเขียว']
+      },
+      RESTROOM: {
+        id: 'RESTROOM',
+        name: 'ห้องน้ำบริการ',
+        shortLabel: 'ห้องน้ำ',
+        zoneType: 'support',
+        zoneBadge: 'สิ่งอำนวยความสะดวก',
+        gps: '14.96548° N, 101.94806° E',
+        triage: 'ห้องน้ำบริการสำหรับผู้บาดเจ็บโซนสีเหลือง/เขียว ญาติ และบุคลากร',
+        roles: {
+          day: ['งานซ่อมบำรุงและคนงานดูแลความสะอาดและสาธารณูปโภค'],
+          afternoon: ['รปภ. ดูแลความเรียบร้อย'],
+          night: ['รปภ. ดูแลความปลอดภัยพื้นที่โดยรอบ']
+        },
+        equipment: ['น้ำประปาสำรองและไฟส่องสว่างฉุกเฉิน']
+      },
+      SUKATI: {
+        id: 'SUKATI',
+        name: 'ห้องสุคติภูมิ',
+        shortLabel: 'ห้องสุคติภูมิ',
+        zoneType: 'black',
+        zoneBadge: 'นอกอาคาร • ฝั่งเหนือทางเดินไป IPD',
+        gps: '14.96578° N, 101.94822° E',
+        triage: 'ตั้งอยู่นอกอาคารบริการหลัก ฝั่งทิศเหนือของทางเดินเชื่อมไป IPD (ตรงข้ามห้องประชุมเรือนไทย) เป็นพื้นที่รองรับและพักศพหลังแพทย์ชันสูตรพลิกศพเบื้องต้น เพื่อรอญาติติดต่อรับศพ',
+        roles: {
+          day: ['เจ้าหน้าที่ ER, พนักงานเปล และฝ่ายบริหารงานทั่วไปประสานญาติและตำรวจ'],
+          afternoon: ['เจ้าหน้าที่ ER, พนักงานเปล IPD และ รปภ.'],
+          night: ['เจ้าหน้าที่ ER, พนักงานเปล และ รปภ.']
+        },
+        equipment: ['ผ้าคลุมศพ ป้ายระบุตัวตน และสมุดบันทึกการส่งมอบศพ']
+      },
+      SMALL_MEETING: {
+        id: 'SMALL_MEETING',
+        name: 'ห้องประชุมเรือนไทย',
+        shortLabel: 'ห้องประชุมเรือนไทย',
+        zoneType: 'ipd',
+        zoneBadge: 'นอกอาคาร • ฝั่งใต้ทางเดินไป IPD',
+        gps: '14.96560° N, 101.94822° E',
+        triage: 'อาคารเรือนไทยนอกอาคารบริการหลัก ตั้งอยู่ฝั่งทิศใต้ของทางเดินเชื่อมไป IPD (ตรงข้ามห้องสุคติภูมิ) ใช้เป็นพื้นที่ประสานงานย่อย จุดพักคอยญาติ และพื้นที่ทีมสุขภาพจิตเยียวยาจิตใจผู้ประสบเหตุ',
+        roles: {
+          day: ['ทีมสุขภาพจิต: ประเมินสุขภาพจิตและช่วยเหลือเยียวยาจิตใจผู้ป่วยและญาติ'],
+          afternoon: ['ทีมสุขภาพจิตและเจ้าหน้าที่ประสานญาติ'],
+          night: ['จุดพักคอยญาติและประสานข้อมูล']
+        },
+        equipment: ['แบบประเมินสุขภาพจิต และพื้นที่ให้คำปรึกษา']
+      },
+
+      // --- SUPPORT & INPATIENT BUILDINGS ---
+      MEETING_HALL: {
+        id: 'MEETING_HALL',
+        name: 'ห้องประชุม (อาคารหลังคาแดง)',
+        shortLabel: 'ห้องประชุม',
+        zoneType: 'support',
+        zoneBadge: 'จุดรวมพล / พักคอยญาติ',
+        gps: '14.96542° N, 101.94788° E',
+        triage: 'อาคารห้องประชุมใหญ่ด้านใต้ ใช้เป็นจุดรวมพลบุคลากร จุดพักคอยญาติผู้บาดเจ็บ และสรุปบทเรียนหลังเกิดเหตุ (AAR)',
+        roles: {
+          day: ['งานซ่อมบำรุงและฝ่ายบริหารจัดสถานที่ให้ญาติและดูแลความเรียบร้อย'],
+          afternoon: ['รปภ. และฝ่ายบริหารดูแลพื้นที่พักคอยญาติ'],
+          night: ['เปิดใช้งานเมื่อประกาศแผน 3 เพื่อรองรับญาติจำนวนมาก']
+        },
+        equipment: ['เก้าอี้พักคอย ระบบเครื่องเสียง และบอร์ดแจ้งรายชื่อผู้บาดเจ็บ']
+      },
+      DENTAL_F1: {
+        id: 'DENTAL_F1',
+        name: 'อาคารทันตกรรม (ชั้น 1)',
+        shortLabel: 'ชั้น 1: ทันตกรรม',
+        zoneType: 'dental',
+        zoneBadge: 'อาคาร 2 ชั้น • ชั้น 1 ทันตกรรม',
+        gps: '14.96590° N, 101.94835° E',
+        triage: 'ตั้งอยู่ด้านหลังโซน Lab และ PCU Clinic (ชั้น 1) ดูแลผู้ป่วยบาดเจ็บในช่องปาก/ขากรรไกร และสนับสนุนโซนสีเขียว',
+        roles: {
+          day: ['ทันตแพทย์ และทันตาภิบาล: ดูแลผู้ป่วยที่มีปัญหาในช่องปาก', 'ร่วมดูแลผู้บาดเจ็บประเภทที่ 3 (โซนสีเขียว) ในแผน 1, 2 และ 3'],
+          afternoon: ['เจ้าหน้าที่ทันตกรรมตามเสริม: ช่วยงานห้องบัตร (ซักประวัติ/บันทึกบัตร) และโซนสีเขียว'],
+          night: ['บุคลากรทันตกรรมตามเสริมกรณีประกาศแผน 3']
+        },
+        equipment: ['ชุดเครื่องมือทันตกรรมฉุกเฉิน อุปกรณ์ห้ามเลือดในช่องปาก และชุดทำแผล']
+      },
+      ADMIN_INSURANCE_F2: {
+        id: 'ADMIN_INSURANCE_F2',
+        name: 'งานบริหาร + งานประกัน (ชั้น 2)',
+        shortLabel: 'ชั้น 2: บริหาร+ประกัน',
+        zoneType: 'admin',
+        zoneBadge: 'อาคาร 2 ชั้น • ชั้น 2 บริหาร+ประกัน',
+        gps: '14.96590° N, 101.94835° E',
+        triage: 'ชั้น 2 เหนืออาคารทันตกรรม เป็นศูนย์งานบริหารงานทั่วไป และงานประกัน/พ.ร.บ./IT',
+        roles: {
+          day: [
+            'ฝ่ายบริหารงานทั่วไป: จัดเตรียมยานพาหนะ, ขอความช่วยเหลือตำรวจ สภ.ขามทะเลสอ, เก็บและรักษาทรัพย์สินผู้ป่วย, รวบรวมรายชื่อติดประกาศหน้า ER (แผน 3 ตามเจ้าหน้าที่ทั้งหมดในบ้านพัก)',
+            'งานประกัน / พ.ร.บ. / IT (คุณชัยวัฒน์ คำจันทึก): เก็บหลักฐาน พ.ร.บ., เซ็นชื่อ พ.ร.บ., แนะนำสิทธิ และช่วยทำเวชระเบียน'
+          ],
+          afternoon: ['เจ้าหน้าที่ฝ่ายบริหารตามเสริม: เก็บทรัพย์สินผู้ป่วยไม่รู้สึกตัวและติดประกาศรายชื่อ', 'คุณชัยวัฒน์ คำจันทึก / จนท.งานประกัน: ดำเนินการเอกสาร พ.ร.บ.'],
+          night: ['เจ้าหน้าที่ฝ่ายบริหารและงานประกันตามเสริม สนับสนุนทรัพย์สิน รายชื่อ และ พ.ร.บ.']
+        },
+        equipment: ['ฝ่ายบริหาร: แบบฟอร์มเก็บทรัพย์สิน, ถุงใส่ทรัพย์สิน, ป้ายประกาศรายชื่อ, ม่านกั้นผู้ป่วยเสียชีวิต', 'งาน พ.ร.บ.: แบบฟอร์ม บต. 4']
+      },
+      IPD: {
+        id: 'IPD',
+        name: 'หอผู้ป่วยใน (IPD)',
+        shortLabel: 'IPD (หอผู้ป่วยใน)',
+        zoneType: 'ipd',
+        zoneBadge: 'หอผู้ป่วยใน • รับ Admit',
+        gps: '14.96568° N, 101.94842° E',
+        triage: 'อาคารขนาดใหญ่หลังคาสีแดงอิฐ รองรับผู้บาดเจ็บที่ต้องนอนพักรักษาตัว (Admit) และสนับสนุนกำลังพยาบาล/อุปกรณ์ไปยังโซนสี',
+        roles: {
+          day: ['ส่งพยาบาล IPD เสริมโซนสีเขียว (แผน 1), โซนสีเหลือง (แผน 2) และโซนสีแดง (แผน 3)'],
+          afternoon: ['พยาบาล IPD 1 คน ออก EMS ทีม 2 และส่งพยาบาล/พนักงานผู้ช่วย IPD ดูแลโซนสีเหลือง'],
+          night: ['พยาบาล IPD ช่วยจุดคัดกรอง โซนสีเหลือง และโซนสีแดง (แผน 3)']
+        },
+        equipment: ['เคลื่อนย้าย Over bed 2 ตัว และกล่องอุปกรณ์รับสาธารณภัย โซนสีเขียว (นอกเวลาเพิ่มโซนสีเหลือง)']
+      },
+      DRUG_WAREHOUSE: {
+        id: 'DRUG_WAREHOUSE',
+        name: 'คลังยา',
+        shortLabel: 'คลังยา',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายเภสัชกรรม • คลังสำรอง',
+        gps: '14.96572° N, 101.94865° E',
+        triage: 'คลังสำรองยา น้ำเกลือ และเวชภัณฑ์มิใช่ยา สนับสนุนห้องยาและจุดรักษาทุกโซนเมื่อเกิดอุบัติเหตุหมู่ขนาดใหญ่',
+        roles: {
+          day: ['เภสัชกรและเจ้าหน้าที่คลังยาจัดเตรียมน้ำเกลือ น้ำยา และเวชภัณฑ์สำรอง'],
+          afternoon: ['เจ้าหน้าที่ห้องยาเบิกจ่ายเวชภัณฑ์ฉุกเฉินเพิ่มเติม'],
+          night: ['เจ้าหน้าที่ห้องยาตามเสริมเปิดเบิกจ่ายกรณีแผน 3']
+        },
+        equipment: ['น้ำเกลือ (IV Fluid) สำรอง, ยาฉุกเฉิน, เวชภัณฑ์ทำแผลจำนวนมาก']
+      },
+      THAI_MED: {
+        id: 'THAI_MED',
+        name: 'งานแพทย์แผนไทย',
+        shortLabel: 'งานแพทย์แผนไทย',
+        zoneType: 'support',
+        zoneBadge: 'กำลังเสริมโซนสีเขียว',
+        gps: '14.96550° N, 101.94832° E',
+        triage: 'สนับสนุนอัตรากำลังบุคลากรในการดูแลผู้บาดเจ็บประเภทที่ 3 (โซนสีเขียว) ในเวลาราชการ',
+        roles: {
+          day: ['เจ้าหน้าที่แพทย์แผนไทย: เสริมกำลังดูแลผู้ป่วยโซนสีเขียว (แผน 2 และแผน 3)'],
+          afternoon: ['บุคลากรตามเสริมกรณีประกาศแผน 3'],
+          night: ['บุคลากรตามเสริมกรณีประกาศแผน 3']
+        },
+        equipment: ['อุปกรณ์ปฐมพยาบาลเบื้องต้นและชุดช่วยทำแผล']
+      },
+      PHYSICAL_THERAPY: {
+        id: 'PHYSICAL_THERAPY',
+        name: 'งานกายภาพบำบัด',
+        shortLabel: 'งานกายภาพ',
+        zoneType: 'support',
+        zoneBadge: 'กำลังเสริมโซนสีเขียว',
+        gps: '14.96550° N, 101.94848° E',
+        triage: 'สนับสนุนอัตรากำลังบุคลากรในการดูแลผู้บาดเจ็บประเภทที่ 3 (โซนสีเขียว) และการเคลื่อนย้าย/ดามกระดูกเบื้องต้น',
+        roles: {
+          day: ['เจ้าหน้าที่กายภาพบำบัด: เสริมกำลังดูแลผู้ป่วยโซนสีเขียว (แผน 2 และแผน 3)'],
+          afternoon: ['บุคลากรตามเสริมกรณีประกาศแผน 3'],
+          night: ['บุคลากรตามเสริมกรณีประกาศแผน 3']
+        },
+        equipment: ['อุปกรณ์ดาม (Splint), ไม้ค้ำยัน และอุปกรณ์ช่วยเคลื่อนย้าย']
+      },
+      CSSD: {
+        id: 'CSSD',
+        name: 'จ่ายกลาง (งานซัพพลาย)',
+        shortLabel: 'จ่ายกลาง (ซัพพลาย)',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายสนับสนุน • อุปกรณ์ปลอดเชื้อ',
+        gps: '14.96552° N, 101.94865° E',
+        triage: 'สนับสนุน Set ทำแผล Set เย็บแผล ก๊อส ไม้พันสำลี ถุงมือ และเวชภัณฑ์ปลอดเชื้อให้ทุกจุดรักษาตามคำขอ',
+        roles: {
+          day: ['หัวหน้าแผนกและพนักงานหน่วยจ่ายกลาง: ประเมินอุปกรณ์ ก๊อส ไม้พันสำลี ถุงมือให้เพียงพอ และจ่าย Set ตามร้องขอ'],
+          afternoon: ['ใช้แนวทางการทดแทนอุปกรณ์จากแผนกข้างเคียง หรือเรียกตามเสริมกรณีแผน 3'],
+          night: ['ใช้แนวทางการทดแทนจากแผนกข้างเคียง / ตามเสริมแผน 3']
+        },
+        equipment: ['Set ทำแผล, Set เย็บแผล, ก๊อส, ไม้พันสำลี, ถุงมือปลอดเชื้อ และเวชภัณฑ์ตามคำขอทุกโซน']
+      },
+
+      // --- NORTH ZONE FACILITIES ---
+      SOLAR_PARKING: {
+        id: 'SOLAR_PARKING',
+        name: 'ที่จอดรถหลังคาโซลาร์เซลล์',
+        shortLabel: 'ที่จอดรถ (โซลาร์)',
+        zoneType: 'support',
+        zoneBadge: 'ลานจอดรถด้านเหนือ',
+        gps: '14.96612° N, 101.94775° E',
+        triage: 'อาคารจอดรถหลังคาโซลาร์เซลล์ 2 แถวขนานกัน ติดถนน 2068 ใช้จัดระเบียบการจราจรและรองรับรถญาติ/เจ้าหน้าที่',
+        roles: {
+          day: ['ช่างงานซ่อมบำรุงอำนวยความสะดวกด้านจราจรและกันพื้นที่ไม่ให้กีดขวางรถฉุกเฉิน'],
+          afternoon: ['รปภ. และ พขร. อำนวยความสะดวกด้านจราจร'],
+          night: ['รปภ. ดูแลความปลอดภัยและเปิดเส้นทางรถ Ambulance']
+        },
+        equipment: ['กรวยจราจร ป้ายบอกทาง และไฟส่องสว่าง']
+      },
+      WELFARE_SHOP: {
+        id: 'WELFARE_SHOP',
+        name: 'ร้านค้าสวัสดิการ',
+        shortLabel: 'ร้านค้าสวัสดิการ',
+        zoneType: 'support',
+        zoneBadge: 'พื้นที่สวัสดิการ',
+        gps: '14.96608° N, 101.94798° E',
+        triage: 'จุดบริการอาหารและเครื่องดื่ม สนับสนุนเสบียงน้ำดื่มให้ทีมปฏิบัติงานกรณีเหตุการณ์ยืดเยื้อ',
+        roles: {
+          day: ['สนับสนุนน้ำดื่มและอาหารว่างสำหรับบุคลากรและญาติ'],
+          afternoon: ['ปิดบริการ (พื้นที่ข้างเคียงใช้จอดรถสนับสนุน)'],
+          night: ['ปิดบริการ']
+        },
+        equipment: ['น้ำดื่มและเสบียงสำรอง']
+      },
+      AMBULANCE_PARKING: {
+        id: 'AMBULANCE_PARKING',
+        name: 'ที่จอดรถ Ambulance (2 จุด)',
+        shortLabel: 'ที่จอดรถ Ambulance',
+        zoneType: 'red',
+        zoneBadge: 'จุดปล่อยรถ EMS / Refer',
+        gps: '14.96602° N, 101.94802° E',
+        triage: 'จุดจอดรถพยาบาลฉุกเฉิน 2 จุดหน้าโซนร้านค้าสวัสดิการและงานยานยนต์ พร้อมออกปฏิบัติการ EMS ณ จุดเกิดเหตุ, ส่งต่อ (Refer) และวิ่งวนเปิดไซเรนรอบบ้านพัก 3 รอบ',
+        roles: {
+          day: ['EMS ทีม 1 (พยาบาล ER, AEMT, คนงาน, พขร.) และ EMS ทีม 2 (พยาบาล OPD 2 คน, คนงาน, พขร.)'],
+          afternoon: ['พขร.มือ 1 ออก EMS ทีม 1 • พขร.มือ 2 นำรถเปิดไซเรนวิ่งวนรอบบ้านพัก 3 รอบ และออก EMS ทีม 2'],
+          night: ['พขร.มือ 1-3 เตรียมรถส่งต่อ ถัง O2 และวิ่งวนเปิดไซเรนบ้านพัก 3 รอบ']
+        },
+        equipment: ['รถ Ambulance พร้อมอุปกรณ์ช่วยชีวิต, ถังออกซิเจน (O2), น้ำมันรถเต็มถัง และสัญญาณไซเรน']
+      },
+      MAINTENANCE: {
+        id: 'MAINTENANCE',
+        name: 'งานช่าง (ซ่อมบำรุง)',
+        shortLabel: 'งานช่าง',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายสนับสนุน • จราจร/ความปลอดภัย',
+        gps: '14.96620° N, 101.94810° E',
+        triage: 'ดูแลระบบไฟฟ้าสำรอง น้ำประปา จัดสถานที่ให้ญาติ รักษาความปลอดภัย และอำนวยการจราจรในเวลาราชการ',
+        roles: {
+          day: ['ช่างงานซ่อมบำรุง: จัดสถานที่ให้ญาติ, รักษาความปลอดภัย, อำนวยการจราจร และงานอื่นที่ได้รับมอบหมาย'],
+          afternoon: ['ช่างเวรตามเสริมดูแลระบบไฟฟ้า/น้ำประปาฉุกเฉิน'],
+          night: ['ช่างเวรตามเสริมกรณีฉุกเฉิน']
+        },
+        equipment: ['เครื่องปั่นไฟสำรอง, แผงกั้นจราจร, ไฟส่องสว่างฉุกเฉิน']
+      },
+      MOTOR_POOL: {
+        id: 'MOTOR_POOL',
+        name: 'งานยานยนต์',
+        shortLabel: 'งานยานยนต์',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายสนับสนุน • พขร. / รถส่งต่อ',
+        gps: '14.96610° N, 101.94815° E',
+        triage: 'ศูนย์บริหารจัดการยานพาหนะและพนักงานขับรถ (พขร. มือ 1-3) สำหรับออกเหตุ EMS และส่งต่อผู้ป่วย (Refer)',
+        roles: {
+          day: ['พนักงานขับรถ: เตรียมรถส่งต่อ อุปกรณ์ ถัง O2 และน้ำมันรถให้พร้อม'],
+          afternoon: ['พขร.มือ 1-3 ปฏิบัติงาน EMS ทีม 1-3 และขับรถเปิดไซเรนแจ้งเหตุบ้านพัก 3 รอบ'],
+          night: ['พขร.มือ 1-3 ปฏิบัติงาน EMS ทีม 1-3 และขับรถเปิดไซเรนแจ้งเหตุบ้านพัก 3 รอบ']
+        },
+        equipment: ['รถพยาบาล, ถังออกซิเจนสำรอง, วิทยุสื่อสารประจำรถ']
+      },
+      BASKETBALL: {
+        id: 'BASKETBALL',
+        name: 'สนามบาสเกตบอล',
+        shortLabel: 'สนามบาส',
+        zoneType: 'support',
+        zoneBadge: 'ลานอเนกประสงค์ / จุดรวมพล',
+        gps: '14.96618° N, 101.94830° E',
+        triage: 'ลานกว้างด้านทิศเหนือ สามารถใช้เป็นจุดรวมพล จุดจอดรถหน่วยกู้ภัยสนับสนุน หรือจุดลงจอดฉุกเฉิน (Helipad สำรอง)',
+        roles: {
+          day: ['พื้นที่สำรองสำหรับจอดรถหน่วยกู้ภัย/ปภ. และจุดรวมพล'],
+          afternoon: ['พื้นที่สำรองสำหรับรถสนับสนุนจากภายนอก'],
+          night: ['พื้นที่สำรองกรณีเหตุการณ์รุนแรงมาก (แผน 3)']
+        },
+        equipment: ['พื้นที่เปิดโล่งพร้อมไฟส่องสว่างสนาม']
+      },
+      WATER_STATION: {
+        id: 'WATER_STATION',
+        name: 'จุดบริการน้ำดื่ม',
+        shortLabel: 'จุดบริการน้ำดื่ม',
+        zoneType: 'support',
+        zoneBadge: 'สาธารณูปโภค',
+        gps: '14.96616° N, 101.94848° E',
+        triage: 'จุดผลิตและบริการน้ำดื่มสะอาด สนับสนุนน้ำดื่มแก่เจ้าหน้าที่และผู้ประสบเหตุ',
+        roles: {
+          day: ['งานซ่อมบำรุงดูแลความพร้อมของระบบน้ำดื่ม'],
+          afternoon: ['พร้อมใช้งานตลอด 24 ชั่วโมง'],
+          night: ['พร้อมใช้งานตลอด 24 ชั่วโมง']
+        },
+        equipment: ['ระบบกรองน้ำและจุดเติมน้ำดื่ม']
+      },
+      LAUNDRY: {
+        id: 'LAUNDRY',
+        name: 'งานซักฟอก',
+        shortLabel: 'งานซักฟอก',
+        zoneType: 'support',
+        zoneBadge: 'ฝ่ายสนับสนุน • ผ้าสะอาด',
+        gps: '14.96590° N, 101.94865° E',
+        triage: 'ตั้งอยู่ด้านตะวันออกขนานกับอาคารทันตกรรม/ตึกบริหาร 2 ชั้น และอยู่ด้านเหนือของคลังยา สนับสนุนผ้าปูเตียง ผ้าห่ม และผ้าสะอาดสำหรับห้อง ER, OPD และ IPD ในสถานการณ์อุบัติเหตุหมู่',
+        roles: {
+          day: ['เจ้าหน้าที่งานซักฟอกจัดเตรียมผ้าสะอาดสำรองส่งห้อง ER และ IPD'],
+          afternoon: ['สำรองผ้าสะอาดไว้ที่หอผู้ป่วยใน (IPD)'],
+          night: ['สำรองผ้าสะอาดไว้ที่หอผู้ป่วยใน (IPD)']
+        },
+        equipment: ['ผ้าปูเตียง, ผ้าห่ม, ผ้าคลุมผู้ป่วยสำรอง']
+      },
+
+      // --- FAR EAST STAFF HOUSING ---
+      STAFF_QUARTERS: {
+        id: 'STAFF_QUARTERS',
+        name: 'เขตบ้านพักบุคลากร (2 กลุ่ม ด้านตะวันออกสุด)',
+        shortLabel: 'เขตบ้านพักบุคลากร',
+        zoneType: 'support',
+        zoneBadge: 'จุดแจ้งเหตุไซเรน 3 รอบ',
+        gps: '14.96580° N, 101.94910° E',
+        triage: 'เขตบ้านพักอาศัยบุคลากรด้านหลังสุดของโรงพยาบาล แบ่งเป็นกลุ่มบ้านพักด้านบน (ตะวันออกเฉียงเหนือ) และกลุ่มบ้านพัก/แฟลตหลายชั้นด้านล่าง (ตะวันออกเฉียงใต้) เป็นจุดระดมพลเมื่อประกาศแผน',
+        roles: {
+          day: ['ในเวลาราชการ: รถ Ambulance เปิดสัญญาณเสียงไซเรนบริเวณบ้านพักควบคู่เสียงตามสาย', 'แผน 3: ฝ่ายบริหารตามเจ้าหน้าที่ทั้งหมดในบ้านพักมาปฏิบัติงาน'],
+          afternoon: ['นอกเวลาราชการ (เวรบ่าย): พขร.มือ 2 นำรถ Ambulance เปิดไซเรนวิ่งวนรอบเขตบ้านพัก 3 รอบ เพื่อเรียกบุคลากรตามเสริม', 'จนท.ชายที่อยู่บ้านพักช่วยเคลื่อนย้ายผู้ป่วย'],
+          night: ['นอกเวลาราชการ (เวรดึก): พขร.มือ 2 นำรถ Ambulance เปิดไซเรนวิ่งวนรอบเขตบ้านพัก 3 รอบ เพื่อระดมพลด่วน']
+        },
+        equipment: ['เส้นทางถนนวนรอบเขตบ้านพักเชื่อมถนนกลาง พร้อมระบบไซเรนแจ้งเหตุ']
+      }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE & LOCALSTORAGE
+    // =========================================================================
+    const STORAGE_KEY = 'khamthaleso_mci_2026_v3_sat';
+    let appState = {
+      shift: 'day',
+      casualties: { red: 2, yellow: 4, green: 6, black: 0 },
+      drillActive: false,
+      showLabels: true,
+      roofOpen: true,
+      selectedId: null,
+      notes: {}
+    };
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) appState = { ...appState, ...JSON.parse(saved), drillActive: false };
+    } catch (e) {}
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          shift: appState.shift,
+          casualties: appState.casualties,
+          showLabels: appState.showLabels,
+          roofOpen: appState.roofOpen,
+          notes: appState.notes
+        }));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE SETUP (r128)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xcce6ff);
+    scene.fog = new THREE.FogExp2(0xcce6ff, 0.0024);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 650);
+    camera.position.set(-45, 72, 84);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.05;
+    controls.minDistance = 20;
+    controls.maxDistance = 240;
+    controls.target.set(6, 0, 2);
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x3a5a40, 0.8);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffaf0, 1.35);
+    sunLight.position.set(65, 95, 55);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 320;
+    const d = 115;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const nightLampLights = [];
+    const windowMaterials = [];
+
+    // =========================================================================
+    // 4. TERRAIN, HIGHWAY 2068, FARMLAND & INTERNAL ROADS
+    // =========================================================================
+    // Base Grass Terrain
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(360, 280),
+      new THREE.MeshStandardMaterial({ color: 0x5d8a52, roughness: 0.94 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Agricultural Farmland outside South-East Fence (matching satellite image)
+    const farmMat1 = new THREE.MeshStandardMaterial({ color: 0xb09b78, roughness: 0.95 });
+    const farmMat2 = new THREE.MeshStandardMaterial({ color: 0x9b8765, roughness: 0.95 });
+    const farm1 = new THREE.Mesh(new THREE.PlaneGeometry(95, 55), farmMat1);
+    farm1.rotation.x = -Math.PI / 2; farm1.position.set(50, 0.04, 62); farm1.receiveShadow = true; scene.add(farm1);
+    const farm2 = new THREE.Mesh(new THREE.PlaneGeometry(70, 55), farmMat2);
+    farm2.rotation.x = -Math.PI / 2; farm2.position.set(-20, 0.04, 62); farm2.receiveShadow = true; scene.add(farm2);
+
+    // Hospital Concrete Courtyard & Parking Apron
+    const concreteApron = new THREE.Mesh(
+      new THREE.PlaneGeometry(88, 72),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 })
+    );
+    concreteApron.rotation.x = -Math.PI / 2;
+    concreteApron.position.set(-8, 0.05, 0);
+    concreteApron.receiveShadow = true;
+    scene.add(concreteApron);
+
+    function addRoad(x, z, w, l, color = 0x334155, rotY = 0) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, 0.2, l),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.88 })
+      );
+      m.position.set(x, 0.1, z);
+      m.rotation.y = rotY;
+      m.receiveShadow = true;
+      scene.add(m);
+      return m;
+    }
+
+    // --- 1. HIGHWAY 2068 (4-Lane N-S Highway on the West / Left) ---
+    addRoad(-62, 0, 14, 190, 0x263142);
+    // Median strip
+    addRoad(-62, 0, 0.9, 190, 0xfacc15);
+    // Dashed lane lines
+    for (let z = -86; z <= 86; z += 8) {
+      [-65.5, -58.5].forEach((lx) => {
+        const dash = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.22, 3.6),
+          new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+        );
+        dash.position.set(lx, 0.11, z);
+        scene.add(dash);
+      });
+    }
+
+    // Highway 2068 Signboards (Canvas Texture)
+    function createTextSign(text, bg, fg, w = 4.2, h = 2.0) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = fg; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 240, 112);
+      ctx.fillStyle = fg; ctx.font = 'bold 64px Prompt, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 68);
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.MeshBasicMaterial({ map: tex });
+      return new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.2), mat);
+    }
+
+    [-32, 4, 42].forEach((sz) => {
+      const sign = createTextSign('2068', '#ffffff', '#0f172a', 3.8, 1.9);
+      sign.position.set(-53.5, 2.4, sz);
+      sign.rotation.y = Math.PI / 2;
+      scene.add(sign);
+    });
+
+    // Entrance Road (ทางเข้า - Top-Left from Highway 2068)
+    addRoad(-45, -10, 22, 6.2, 0x3b485b);
+    // Exit Road (ทางออก - Bottom-Left to Highway 2068)
+    addRoad(-45, 24, 22, 6.2, 0x3b485b);
+    // Front Hospital Service Road (running N-S in front of Main Building)
+    addRoad(-36, 6, 5.8, 44, 0x3b485b);
+
+    // Directional Arrows for Entrance (Green/Red) & Exit (Amber)
+    function addGroundArrow(x, z, rotY, color) {
+      const g = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.24, 0.65), new THREE.MeshBasicMaterial({ color }));
+      const headShape = new THREE.Shape();
+      headShape.moveTo(1.2, 0); headShape.lineTo(-0.5, 0.95); headShape.lineTo(-0.5, -0.95); headShape.closePath();
+      const head = new THREE.Mesh(new THREE.ExtrudeGeometry(headShape, { depth: 0.12, bevelEnabled: false }), new THREE.MeshBasicMaterial({ color }));
+      head.rotation.x = Math.PI / 2; head.position.set(1.4, 0.14, 0);
+      g.add(shaft, head);
+      g.position.set(x, 0.12, z);
+      g.rotation.y = rotY;
+      scene.add(g);
+    }
+    addGroundArrow(-50, -10, 0, 0xef4444); // Entry Eastbound
+    addGroundArrow(-42, -10, 0, 0xef4444);
+    addGroundArrow(-44, 24, Math.PI, 0xf59e0b); // Exit Westbound
+    addGroundArrow(-51, 24, Math.PI, 0xf59e0b);
+
+    // Central East-West Spine Road (connecting Front -> Ambulance Parking -> Laundry -> Staff Housing)
+    addRoad(8, -17.5, 86, 4.6, 0x3b485b);
+    // North-South Connector between Main Building & Dental/IPD
+    addRoad(35, -4, 4.4, 62, 0x3b485b);
+
+    // Staff Housing Perimeter Loop Road (Far East: X = 38 to 74, Z = -36 to +28)
+    addRoad(56, -36, 40, 3.8, 0x3b485b); // North leg
+    addRoad(56, 28, 40, 3.8, 0x3b485b);  // South leg
+    addRoad(74, -4, 3.8, 66, 0x3b485b);  // Far East leg
+    addRoad(38, -4, 3.8, 66, 0x3b485b);  // West leg of staff loop
+    addRoad(56, -7, 36, 3.4, 0x3b485b);  // Divider road between Upper & Lower Staff Housing
+
+    // Front Garden & Trees
+    function addTree(x, z, scale = 1) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26 * scale, 0.38 * scale, 2.0 * scale, 7),
+        new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 })
+      );
+      trunk.position.y = 1.0 * scale; trunk.castShadow = true;
+      const crown = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(1.65 * scale, 1),
+        new THREE.MeshStandardMaterial({ color: Math.random() > 0.5 ? 0x2d6a4f : 0x3a7d44, roughness: 0.85 })
+      );
+      crown.position.y = 2.9 * scale; crown.castShadow = true; crown.receiveShadow = true;
+      g.add(trunk, crown);
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+
+    // Lush trees around Front Garden, North Border, and Staff Housing
+    [
+      [-46, 2, 1.1], [-46, 10, 1.0], [-46, 16, 1.1], [-51, -18, 1.2], [-51, 32, 1.15],
+      [-32, -44, 1.3], [-16, -46, 1.2], [4, -46, 1.3], [24, -44, 1.25], [44, -43, 1.3], [64, -43, 1.3],
+      [44, -22, 1.1], [54, -22, 1.0], [66, -22, 1.15], [79, -24, 1.3], [79, -6, 1.2], [79, 14, 1.3],
+      [44, 16, 1.1], [52, 22, 1.05], [34, 34, 1.2], [12, 34, 1.15], [-10, 35, 1.2]
+    ].forEach(([x, z, s]) => addTree(x, z, s));
+
+    // Streetlamps
+    function addStreetLamp(x, z) {
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.14, 5.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6 })
+      );
+      pole.position.set(x, 2.6, z); pole.castShadow = true; scene.add(pole);
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 10, 10),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfef08a, emissiveIntensity: 0.2 })
+      );
+      bulb.position.set(x, 5.3, z); scene.add(bulb);
+      const pLight = new THREE.PointLight(0xffedd5, 0, 26);
+      pLight.position.set(x, 5.0, z); scene.add(pLight);
+      nightLampLights.push({ light: pLight, bulb });
+    }
+    [[-54, -14], [-54, 20], [-36, -14], [-36, 18], [0, -15], [35, -15], [38, 12], [74, -10]].forEach(([x, z]) => addStreetLamp(x, z));
+
+    // =========================================================================
+    // 5. INTERACTIVE BUILDING REGISTRATION HELPER
+    // =========================================================================
+    const interactiveMeshes = [];
+    const buildingMetaMap = new Map();
+
+    function registerZone(id, group, topY, clickableMeshes) {
+      const box = new THREE.Box3().setFromObject(group);
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+
+      clickableMeshes.forEach((m) => {
+        m.userData.buildingId = id;
+        interactiveMeshes.push(m);
+      });
+
+      buildingMetaMap.set(id, { id, group, center, topY, meshes: clickableMeshes });
+    }
+
+    const winStripMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0xfef08a, emissiveIntensity: 0.08, roughness: 0.2, metalness: 0.5 });
+    windowMaterials.push(winStripMat);
+
+    // =========================================================================
+    // 6. UNIFIED MAIN HOSPITAL BUILDING (CUTAWAY ROOF + ALL INTERIOR ZONES)
+    //    Located X: -32 to -6 (W=26), Z: -12 to +24 (D=36)
+    // =========================================================================
+    const mainBuildingGroup = new THREE.Group();
+    scene.add(mainBuildingGroup);
+
+    const mainFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 0.5, 37),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 })
+    );
+    mainFloor.position.set(-19.0, 0.25, 6);
+    mainFloor.receiveShadow = true;
+    mainBuildingGroup.add(mainFloor);
+
+    // Exterior Perimeter Walls
+    const extWallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+    function addMainWall(x, z, w, d, h = 4.4) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), extWallMat);
+      wall.position.set(x, h / 2 + 0.5, z);
+      wall.castShadow = true; wall.receiveShadow = true;
+      mainBuildingGroup.add(wall);
+    }
+    addMainWall(-19.0, -12.25, 26, 0.45); // North
+    addMainWall(-19.0, 24.25, 26, 0.45);  // South
+    addMainWall(-6.2, 6, 0.45, 37);       // East (facing covered walkway to IPD)
+    addMainWall(-31.75, -6, 0.45, 12.5);  // West-North (ER side)
+    addMainWall(-31.75, 14.5, 0.45, 19.5);// West-South (OPD/Pharmacy side, leaving Triage entrance open)
+
+    // Toggleable Main Hospital Roof
+    const mainRoofGroup = new THREE.Group();
+    const roofSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(27.4, 0.7, 38.4),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65 })
+    );
+    roofSlab.position.set(-19.0, 5.2, 6);
+    roofSlab.castShadow = true;
+    // Solar panels on top of Main Building roof (as seen in satellite photo)
+    const roofSolar = new THREE.Mesh(
+      new THREE.BoxGeometry(20, 0.2, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.6, roughness: 0.25 })
+    );
+    roofSolar.position.set(-19.0, 5.65, -2);
+    mainRoofGroup.add(roofSlab, roofSolar);
+    mainRoofGroup.visible = !appState.roofOpen;
+    mainBuildingGroup.add(mainRoofGroup);
+
+    function createInteriorRoom(id, x, z, w, d, h, floorColor, wallColor = null) {
+      const group = new THREE.Group();
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(w, 0.35, d),
+        new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.55 })
+      );
+      pad.position.y = 0.68; pad.receiveShadow = true;
+
+      const pMat = new THREE.MeshStandardMaterial({ color: wallColor || floorColor, roughness: 0.6, transparent: true, opacity: 0.92 });
+      const wt = 0.24;
+      const wN = new THREE.Mesh(new THREE.BoxGeometry(w, h, wt), pMat); wN.position.set(0, h / 2 + 0.68, -d / 2 + wt / 2); wN.castShadow = true;
+      const wS = new THREE.Mesh(new THREE.BoxGeometry(w, h, wt), pMat); wS.position.set(0, h / 2 + 0.68, d / 2 - wt / 2); wS.castShadow = true;
+      const wW = new THREE.Mesh(new THREE.BoxGeometry(wt, h, d), pMat); wW.position.set(-w / 2 + wt / 2, h / 2 + 0.68, 0); wW.castShadow = true;
+      const wE = new THREE.Mesh(new THREE.BoxGeometry(wt, h, d), pMat); wE.position.set(w / 2 - wt / 2, h / 2 + 0.68, 0); wE.castShadow = true;
+
+      group.add(pad, wN, wS, wW, wE);
+      group.position.set(x, 0, z);
+      mainBuildingGroup.add(group);
+      registerZone(id, group, h + 1.3, [pad, wN, wS, wW, wE]);
+      return group;
+    }
+
+    // --- TOP ROW OF MAIN BUILDING (North) ---
+    createInteriorRoom('ER', -25.8, -6.5, 10.6, 10.2, 3.4, 0xdc2626, 0xb91c1c);
+    createInteriorRoom('PROCEDURE', -28.6, -9.2, 4.6, 4.2, 3.6, 0x4ade80, 0x16a34a);
+    createInteriorRoom('ARI', -17.4, -6.5, 5.6, 10.2, 3.2, 0x0284c7, 0x0369a1);
+    createInteriorRoom('LAB', -10.2, -9.0, 7.6, 5.2, 3.2, 0xfacc15, 0xca8a04);
+    createInteriorRoom('PCU_CLINIC', -10.2, -2.5, 7.6, 6.8, 3.3, 0x1e3a8a, 0x172554);
+
+    // --- MIDDLE ROW ---
+    createInteriorRoom('TRIAGE', -28.0, 2.2, 6.2, 3.6, 2.2, 0xfacc15, 0xeab308);
+
+    const cmdGroup = new THREE.Group();
+    const cmdPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.6, 2.8, 2.3, 24),
+      new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.45 })
+    );
+    cmdPad.position.y = 1.65; cmdPad.castShadow = true;
+    cmdGroup.add(cmdPad);
+    cmdGroup.position.set(-21.8, 0, 2.2);
+    mainBuildingGroup.add(cmdGroup);
+    registerZone('COMMANDER', cmdGroup, 3.6, [cmdPad]);
+
+    createInteriorRoom('CARD_ROOM', -18.8, 7.0, 6.2, 4.2, 3.0, 0x0284c7, 0x0369a1);
+    createInteriorRoom('QUALITY_CENTER', -12.6, 5.8, 5.0, 5.0, 3.0, 0x38bdf8, 0x0284c7);
+
+    // --- BOTTOM ROW (South) ---
+    createInteriorRoom('OPD', -26.4, 10.6, 8.8, 8.8, 3.3, 0xfde047, 0xeab308);
+    createInteriorRoom('PHARMACY', -26.4, 19.6, 8.8, 7.2, 3.2, 0x0284c7, 0x0369a1);
+    createInteriorRoom('NCD', -12.4, 12.2, 6.4, 6.2, 3.2, 0x16a34a, 0x15803d);
+    createInteriorRoom('XRAY', -16.8, 18.2, 5.2, 4.4, 3.1, 0x0284c7, 0x0369a1);
+    createInteriorRoom('PCU', -10.8, 18.2, 5.2, 4.4, 3.1, 0x0284c7, 0x0369a1);
+    createInteriorRoom('RESTROOM', -13.8, 22.3, 8.2, 2.8, 2.6, 0x0ea5e9, 0x0284c7);
+
+    // =========================================================================
+    // 6.5 COVERED WALKWAY TO IPD + OUTDOOR SUKATI & RUEN THAI MEETING HALL
+    //     (Opposite each other flanking the walkway between Main Building & IPD)
+    // =========================================================================
+    const walkwayGroup = new THREE.Group();
+    const walkwayFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(10.0, 0.28, 3.4),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 })
+    );
+    walkwayFloor.position.set(-1.1, 0.16, 7.5);
+    walkwayFloor.receiveShadow = true;
+
+    const walkwayRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(10.2, 0.26, 3.8),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.55 })
+    );
+    walkwayRoof.position.set(-1.1, 3.55, 7.5);
+    walkwayRoof.castShadow = true;
+    walkwayGroup.add(walkwayFloor, walkwayRoof);
+
+    [-4.8, -1.1, 2.6].forEach((px) => {
+      [5.9, 9.1].forEach((pz) => {
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.11, 3.3, 8),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+        );
+        post.position.set(px, 1.8, pz);
+        post.castShadow = true;
+        walkwayGroup.add(post);
+      });
+    });
+    scene.add(walkwayGroup);
+
+    // ห้องสุคติภูมิ (นอกอาคาร - ฝั่งทิศเหนือของทางเดินไป IPD)
+    createStandaloneBuilding('SUKATI', -1.2, 2.4, 5.8, 4.6, 3.2, 0xe0f2fe, 0x1d4ed8, 'hip');
+
+    // ห้องประชุมเรือนไทย (นอกอาคาร - ฝั่งทิศใต้ของทางเดินไป IPD ตรงข้ามห้องสุคติภูมิ)
+    const ruenThaiGroup = new THREE.Group();
+    const rtBase = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 0.55, 5.2),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 })
+    );
+    rtBase.position.y = 0.28; rtBase.receiveShadow = true; rtBase.castShadow = true;
+
+    const rtBody = new THREE.Mesh(
+      new THREE.BoxGeometry(5.6, 3.0, 4.4),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65 })
+    );
+    rtBody.position.y = 2.05; rtBody.castShadow = true; rtBody.receiveShadow = true;
+
+    // เสาไม้เรือนไทยด้านหน้า (หันหน้าทิศเหนือเข้าหาทางเดินเชื่อมไป IPD)
+    [-2.4, -0.8, 0.8, 2.4].forEach((px) => {
+      const col = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.14, 3.0, 8),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 })
+      );
+      col.position.set(px, 2.05, -2.35);
+      col.castShadow = true;
+      ruenThaiGroup.add(col);
+    });
+
+    // หลังคาทรงไทยซ้อน 2 ชั้น + สันหลังคาสีทอง
+    const rtRoofLower = new THREE.Mesh(
+      new THREE.ConeGeometry(4.6, 1.8, 4),
+      new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.65 })
+    );
+    rtRoofLower.rotation.y = Math.PI / 4;
+    rtRoofLower.scale.set(1.15, 1, 0.92);
+    rtRoofLower.position.y = 4.35; rtRoofLower.castShadow = true;
+
+    const rtRoofUpper = new THREE.Mesh(
+      new THREE.ConeGeometry(3.2, 1.9, 4),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.6 })
+    );
+    rtRoofUpper.rotation.y = Math.PI / 4;
+    rtRoofUpper.scale.set(1.1, 1, 0.85);
+    rtRoofUpper.position.y = 5.35; rtRoofUpper.castShadow = true;
+
+    const rtChofa = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 0.28, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.3 })
+    );
+    rtChofa.position.y = 6.32;
+
+    ruenThaiGroup.add(rtBase, rtBody, rtRoofLower, rtRoofUpper, rtChofa);
+    ruenThaiGroup.position.set(-1.2, 0, 12.6);
+    scene.add(ruenThaiGroup);
+    registerZone('SMALL_MEETING', ruenThaiGroup, 7.2, [rtBase, rtBody, rtRoofLower, rtRoofUpper]);
+
+    // =========================================================================
+    // 7. NORTH ZONE FACILITIES (TOP, LEFT TO RIGHT)
+    // =========================================================================
+    // 1) Solar Carport Parking (2 parallel long structures)
+    const solarGroup = new THREE.Group();
+    const solarClickable = [];
+    [-34, -25].forEach((sz) => {
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 0.35, 5.6),
+        new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.65, roughness: 0.25 })
+      );
+      roof.position.set(-40, 3.6, sz);
+      roof.rotation.x = 0.08;
+      roof.castShadow = true;
+      solarGroup.add(roof);
+      solarClickable.push(roof);
+
+      [-48, -40, -32].forEach((px) => {
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.15, 0.15, 3.6, 8),
+          new THREE.MeshStandardMaterial({ color: 0x64748b })
+        );
+        post.position.set(px, 1.8, sz);
+        solarGroup.add(post);
+      });
+    });
+    scene.add(solarGroup);
+    registerZone('SOLAR_PARKING', solarGroup, 5.2, solarClickable);
+
+    // Helper for standalone buildings
+    function createStandaloneBuilding(id, x, z, w, d, h, wallColor, roofColor, roofType = 'gable') {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.65 })
+      );
+      body.position.y = h / 2 + 0.15;
+      body.castShadow = true; body.receiveShadow = true;
+
+      let roof;
+      if (roofType === 'hip') {
+        roof = new THREE.Mesh(
+          new THREE.ConeGeometry(Math.max(w, d) * 0.72, 3.2, 4),
+          new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.7 })
+        );
+        roof.rotation.y = Math.PI / 4;
+        roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+        roof.position.y = h + 1.7;
+      } else {
+        roof = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.8, 0.6, d + 0.8),
+          new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.65 })
+        );
+        roof.position.y = h + 0.45;
+      }
+      roof.castShadow = true;
+      g.add(body, roof);
+      g.position.set(x, 0, z);
+      scene.add(g);
+      registerZone(id, g, h + (roofType === 'hip' ? 3.8 : 1.6), [body, roof]);
+      return g;
+    }
+
+    // 2) ร้านค้าสวัสดิการ
+    createStandaloneBuilding('WELFARE_SHOP', -23, -27, 7.5, 5.2, 3.2, 0xfef3c7, 0x0f766e);
+
+    // 3) ที่จอดรถ Ambulance (2 bays along central road)
+    const ambBayGroup = new THREE.Group();
+    const bayPad = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 0.25, 4.4),
+      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 })
+    );
+    bayPad.position.set(-16, 0.15, -20.5);
+    ambBayGroup.add(bayPad);
+    scene.add(ambBayGroup);
+    registerZone('AMBULANCE_PARKING', ambBayGroup, 3.5, [bayPad]);
+
+    // 4) งานช่าง & งานยานยนต์
+    createStandaloneBuilding('MAINTENANCE', -14, -38, 10, 6.5, 3.6, 0xe2e8f0, 0x475569);
+    createStandaloneBuilding('MOTOR_POOL', -9, -27, 11, 5.6, 3.5, 0xf1f5f9, 0x334155);
+
+    // 5) สนามบาส (Basketball Court)
+    const bballGroup = new THREE.Group();
+    const court = new THREE.Mesh(
+      new THREE.BoxGeometry(12, 0.22, 15),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 })
+    );
+    court.position.set(2, 0.14, -34);
+    const innerCourt = new THREE.Mesh(
+      new THREE.BoxGeometry(9.6, 0.24, 12.2),
+      new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.85 })
+    );
+    innerCourt.position.set(2, 0.15, -34);
+    bballGroup.add(court, innerCourt);
+    scene.add(bballGroup);
+    // 6) จุดบริการน้ำดื่ม
+    createStandaloneBuilding('WATER_STATION', 16, -34, 7.5, 6.5, 3.2, 0xe0f2fe, 0x0284c7);
+
+    // =========================================================================
+    // 8. SUPPORT & INPATIENT BUILDINGS (SOUTH & EAST OF MAIN BUILDING)
+    // =========================================================================
+    // ห้องประชุม (Red-roof building at bottom-left, south of Pharmacy)
+    createStandaloneBuilding('MEETING_HALL', -25, 30.5, 11.5, 6.5, 3.8, 0xfef2f2, 0xb91c1c, 'hip');
+
+    // 2-Story Building East of Lab/PCU Clinic: Floor 1 Dental / Floor 2 Admin + Insurance
+    const dentalF1Group = new THREE.Group();
+    const f1Body = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 4.2, 9.5),
+      new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.5 })
+    );
+    f1Body.position.y = 2.25; f1Body.castShadow = true; f1Body.receiveShadow = true;
+    const f1Win = new THREE.Mesh(new THREE.BoxGeometry(14.15, 1.3, 7.2), winStripMat);
+    f1Win.position.y = 2.5;
+    dentalF1Group.add(f1Body, f1Win);
+    dentalF1Group.position.set(8.5, 0, -9.5);
+    scene.add(dentalF1Group);
+    registerZone('DENTAL_F1', dentalF1Group, 4.5, [f1Body]);
+
+    const adminF2Group = new THREE.Group();
+    const f2Slab = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.4, 10.2), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+    f2Slab.position.y = 4.55;
+    const f2Body = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 4.2, 9.5),
+      new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.5 })
+    );
+    f2Body.position.y = 6.85; f2Body.castShadow = true; f2Body.receiveShadow = true;
+    const f2Win = new THREE.Mesh(new THREE.BoxGeometry(14.15, 1.3, 7.2), winStripMat);
+    f2Win.position.y = 7.1;
+    const f2Roof = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.6, 10.4), new THREE.MeshStandardMaterial({ color: 0x4c1d95 }));
+    f2Roof.position.y = 9.25; f2Roof.castShadow = true;
+    adminF2Group.add(f2Slab, f2Body, f2Win, f2Roof);
+    adminF2Group.position.set(8.5, 0, -9.5);
+    scene.add(adminF2Group);
+    registerZone('ADMIN_INSURANCE_F2', adminF2Group, 10.8, [f2Body, f2Roof]);
+
+    // งานซักฟอก (ขยับลงมาขนานกับตึกทันตกรรม/บริหาร 2 ชั้น และอยู่ด้านเหนือของคลังยา)
+    createStandaloneBuilding('LAUNDRY', 27.5, -9.5, 10.0, 8.0, 3.6, 0xf1f5f9, 0x64748b);
+
+    // IPD (Large Iconic Brick-Red Hipped Roof Building)
+    createStandaloneBuilding('IPD', 12.5, 7.5, 18, 14, 4.6, 0xf8fafc, 0xb45309, 'hip');
+
+    // คลังยา (East of IPD)
+    createStandaloneBuilding('DRUG_WAREHOUSE', 27.5, 4.5, 9.5, 8.5, 3.8, 0xf1f5f9, 0x475569);
+
+    // South of IPD (Left to Right): งานแพทย์แผนไทย, งานกายภาพ, จ่ายกลาง (งานซัพพลาย)
+    createStandaloneBuilding('THAI_MED', 4.5, 21.5, 7.5, 6.2, 3.4, 0xfef3c7, 0x92400e);
+    createStandaloneBuilding('PHYSICAL_THERAPY', 15, 21.5, 9.5, 6.2, 3.4, 0xe0f2fe, 0x0369a1);
+    // Small solar array south of Physical Therapy (matching satellite image)
+    const ptSolar = new THREE.Mesh(
+      new THREE.BoxGeometry(7.5, 0.3, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.6, roughness: 0.25 })
+    );
+    ptSolar.position.set(15, 1.4, 28.5);
+    scene.add(ptSolar);
+
+    createStandaloneBuilding('CSSD', 27.5, 19.5, 9.5, 7.5, 3.6, 0xf1f5f9, 0x334155);
+
+    // =========================================================================
+    // 9. FAR EAST STAFF HOUSING (2 CLUSTERS + MULTI-STORY FLAT)
+    // =========================================================================
+    const staffGroup = new THREE.Group();
+    const staffClickable = [];
+
+    // Cluster 1 (North-East): 2 long row-houses + 4 single houses
+    [[48, -30, 14, 4.6], [64, -30, 14, 4.6]].forEach(([hx, hz, w, d]) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 3.4, d), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }));
+      b.position.set(hx, 1.8, hz); b.castShadow = true;
+      const r = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.8, d + 0.6), new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.75 }));
+      r.position.set(hx, 3.9, hz); r.castShadow = true;
+      staffGroup.add(b, r); staffClickable.push(b, r);
+    });
+
+    [[45, -18], [53, -18], [61, -18], [69, -18]].forEach(([hx, hz]) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.0, 4.6), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }));
+      b.position.set(hx, 1.6, hz); b.castShadow = true;
+      const r = new THREE.Mesh(new THREE.ConeGeometry(4.0, 2.0, 4), new THREE.MeshStandardMaterial({ color: 0xc2410c }));
+      r.rotation.y = Math.PI / 4; r.position.set(hx, 4.1, hz); r.castShadow = true;
+      staffGroup.add(b, r); staffClickable.push(b, r);
+    });
+
+    // Cluster 2 (South-East): Row-house + Multi-story Staff Apartment/Flat on far right
+    const seRow = new THREE.Mesh(new THREE.BoxGeometry(15, 3.6, 5.2), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }));
+    seRow.position.set(49, 1.9, 1.5); seRow.castShadow = true;
+    const seRowRoof = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.8, 5.8), new THREE.MeshStandardMaterial({ color: 0x9a3412 }));
+    seRowRoof.position.set(49, 4.1, 1.5); seRowRoof.castShadow = true;
+    staffGroup.add(seRow, seRowRoof); staffClickable.push(seRow, seRowRoof);
+
+    // Multi-story Flat (Far Right SE)
+    const flatBody = new THREE.Mesh(new THREE.BoxGeometry(8.5, 9.6, 20), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 }));
+    flatBody.position.set(65.5, 4.9, 10.5); flatBody.castShadow = true;
+    const flatWin = new THREE.Mesh(new THREE.BoxGeometry(8.7, 6.2, 16), winStripMat);
+    flatWin.position.set(65.5, 5.2, 10.5);
+    const flatRoof = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.8, 20.8), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+    flatRoof.position.set(65.5, 10.1, 10.5); flatRoof.castShadow = true;
+    staffGroup.add(flatBody, flatWin, flatRoof); staffClickable.push(flatBody, flatRoof);
+
+    scene.add(staffGroup);
+    registerZone('STAFF_QUARTERS', staffGroup, 11.5, staffClickable);
+
+    // =========================================================================
+    // 10. 3D AMBULANCES & ANIMATED PATIENT FLOW PATHS
+    // =========================================================================
+    function createAmbulance() {
+      const amb = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.65, 4.4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+      body.position.y = 1.1; body.castShadow = true;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.32, 4.44), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+      stripe.position.y = 0.95;
+      const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.38), new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 1.5 }));
+      redBeacon.position.set(-0.42, 2.08, 1.0);
+      const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.38), new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x2563eb, emissiveIntensity: 1.5 }));
+      blueBeacon.position.set(0.42, 2.08, 1.0);
+      amb.add(body, stripe, redBeacon, blueBeacon);
+      amb.userData = { redBeacon, blueBeacon };
+      scene.add(amb);
+      return amb;
+    }
+
+    // Parked Ambulance 1 (at Ambulance Parking Bay 1)
+    const ambParked = createAmbulance();
+    ambParked.position.set(-20, 0.15, -20.5);
+    ambParked.rotation.y = Math.PI / 2;
+
+    // Siren Loop Ambulance (Starts at Ambulance Parking Bay 2 -> Loops Staff Housing 3 times)
+    const ambLoop = createAmbulance();
+    ambLoop.position.set(-12, 0.15, -20.5);
+    ambLoop.rotation.y = Math.PI / 2;
+
+    const staffLoopCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(38, 0.15, -17.5),
+      new THREE.Vector3(38, 0.15, -36),
+      new THREE.Vector3(74, 0.15, -36),
+      new THREE.Vector3(74, 0.15, 28),
+      new THREE.Vector3(38, 0.15, 28)
+    ], true);
+
+    // Animated Patient Flow Paths (Highway 2068 -> Entrance -> Triage -> 4 Color Zones)
+    const flowGroup = new THREE.Group();
+    flowGroup.visible = false;
+    scene.add(flowGroup);
+
+    const flowPaths = [];
+    function addFlowPath(points, color) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 36, 0.28, 8, false),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
+      );
+      flowGroup.add(tube);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      flowGroup.add(orb);
+      flowPaths.push({ curve, orb, offset: Math.random() });
+    }
+
+    // Highway 2068 -> Entrance -> Triage -> ER (Red)
+    addFlowPath([
+      new THREE.Vector3(-60, 1.2, -10),
+      new THREE.Vector3(-36, 1.2, -10),
+      new THREE.Vector3(-36, 1.2, 2.2),
+      new THREE.Vector3(-28, 1.2, 2.2),
+      new THREE.Vector3(-25.8, 1.5, -6.5)
+    ], 0xef4444);
+
+    // Triage -> OPD (Yellow)
+    addFlowPath([
+      new THREE.Vector3(-28, 1.2, 2.2),
+      new THREE.Vector3(-26.4, 1.4, 10.6)
+    ], 0xfacc15);
+
+    // Triage -> NCD (Green)
+    addFlowPath([
+      new THREE.Vector3(-28, 1.2, 2.2),
+      new THREE.Vector3(-19, 1.2, 5.5),
+      new THREE.Vector3(-12.4, 1.4, 12.2)
+    ], 0x22c55e);
+
+    // Triage -> PCU Clinic (Black/Blue)
+    addFlowPath([
+      new THREE.Vector3(-28, 1.2, 2.2),
+      new THREE.Vector3(-18, 1.2, -1.0),
+      new THREE.Vector3(-10.2, 1.4, -2.5)
+    ], 0x3b82f6);
+
+    // =========================================================================
+    // 11. FLOATING 3D LABELS & CASUALTY BADGES
+    // =========================================================================
+    const labelsLayer = document.getElementById('labels-layer');
+    const labelElements = new Map();
+    const badgeElements = new Map();
+
+    const INTERIOR_IDS = new Set([
+      'ER', 'PROCEDURE', 'ARI', 'LAB', 'PCU_CLINIC', 'TRIAGE', 'COMMANDER',
+      'CARD_ROOM', 'QUALITY_CENTER', 'OPD', 'PHARMACY', 'NCD', 'XRAY', 'PCU',
+      'RESTROOM'
+    ]);
+
+    Object.values(HOSPITAL_ZONES).forEach((z) => {
+      const el = document.createElement('div');
+      el.className = `label-3d zone-${z.zoneType}`;
+      el.innerHTML = `<span>${z.shortLabel}</span>`;
+      labelsLayer.appendChild(el);
+      labelElements.set(z.id, el);
+    });
+
+    const badgeZoneMap = {
+      red: { buildingId: 'ER', bg: '#dc2626', color: '#fff' },
+      yellow: { buildingId: 'OPD', bg: '#eab308', color: '#0f172a' },
+      green: { buildingId: 'NCD', bg: '#16a34a', color: '#fff' },
+      black: { buildingId: 'PCU_CLINIC', bg: '#1e3a8a', color: '#fff' }
+    };
+
+    Object.entries(badgeZoneMap).forEach(([key, cfg]) => {
+      const el = document.createElement('div');
+      el.className = 'casualty-badge-3d';
+      el.style.backgroundColor = cfg.bg;
+      el.style.color = cfg.color;
+      labelsLayer.appendChild(el);
+      badgeElements.set(key, { el, buildingId: cfg.buildingId });
+    });
+
+    function updateLabelsProjection() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const tempV = new THREE.Vector3();
+
+      buildingMetaMap.forEach((meta, id) => {
+        const el = labelElements.get(id);
+        if (!el) return;
+        if (!appState.showLabels || (INTERIOR_IDS.has(id) && !appState.roofOpen)) {
+          el.style.display = 'none';
+          return;
+        }
+        tempV.set(meta.center.x, meta.topY, meta.center.z);
+        tempV.project(camera);
+        if (tempV.z > 1) {
+          el.style.display = 'none';
+        } else {
+          el.style.display = 'flex';
+          el.style.left = `${(tempV.x * 0.5 + 0.5) * width}px`;
+          el.style.top = `${(tempV.y * -0.5 + 0.5) * height}px`;
+        }
+      });
+
+      badgeElements.forEach((b, key) => {
+        const count = appState.casualties[key];
+        const meta = buildingMetaMap.get(b.buildingId);
+        if (!appState.drillActive || count <= 0 || !meta) {
+          b.el.style.display = 'none';
+          return;
+        }
+        tempV.set(meta.center.x, meta.topY + 2.6, meta.center.z);
+        tempV.project(camera);
+        if (tempV.z > 1) {
+          b.el.style.display = 'none';
+        } else {
+          b.el.style.display = 'flex';
+          b.el.innerHTML = `<i class="fa-solid fa-user-injured"></i> ${count} ราย`;
+          b.el.style.left = `${(tempV.x * 0.5 + 0.5) * width}px`;
+          b.el.style.top = `${(tempV.y * -0.5 + 0.5) * height}px`;
+        }
+      });
+    }
+
+    // =========================================================================
+    // 12. RAYCASTER: HOVER & CLICK/TAP INTERACTION
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let hoveredBuildingId = null;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    function setBuildingHighlight(id, active) {
+      if (!id) return;
+      const meta = buildingMetaMap.get(id);
+      if (!meta) return;
+      meta.meshes.forEach((m) => {
+        if (m.material && m.material.emissive) {
+          m.material.emissive.setHex(active ? 0x38bdf8 : 0x000000);
+          m.material.emissiveIntensity = active ? 0.38 : 0;
+        }
+      });
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+
+      const hitId = hits.length > 0 ? hits[0].object.userData.buildingId : null;
+      if (hitId !== hoveredBuildingId) {
+        if (hoveredBuildingId && hoveredBuildingId !== appState.selectedId) {
+          setBuildingHighlight(hoveredBuildingId, false);
+        }
+        hoveredBuildingId = hitId;
+        if (hoveredBuildingId) {
+          setBuildingHighlight(hoveredBuildingId, true);
+          renderer.domElement.style.cursor = 'pointer';
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return;
+
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+
+      if (hits.length > 0) {
+        selectBuilding(hits[0].object.userData.buildingId);
+      }
+    });
+
+    // =========================================================================
+    // 13. CAMERA & UI CONTROLLERS
+    // =========================================================================
+    let camAnim = null;
+    function animateCameraTo(pos, target) {
+      camAnim = {
+        startPos: camera.position.clone(),
+        endPos: pos.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: target.clone(),
+        progress: 0
+      };
+    }
+
+    function setCameraView(mode) {
+      if (mode === 'iso') animateCameraTo(new THREE.Vector3(-45, 72, 84), new THREE.Vector3(6, 0, 2));
+      else if (mode === 'top') animateCameraTo(new THREE.Vector3(6, 148, 2.1), new THREE.Vector3(6, 0, 2));
+      else if (mode === 'front') animateCameraTo(new THREE.Vector3(-108, 36, 4), new THREE.Vector3(-4, 2, 4));
+      else if (mode === 'side') animateCameraTo(new THREE.Vector3(6, 36, 108), new THREE.Vector3(6, 2, 2));
+    }
+
+    function focusBuilding(id) {
+      const meta = buildingMetaMap.get(id);
+      if (!meta) return;
+      const t = meta.center.clone();
+      animateCameraTo(new THREE.Vector3(t.x - 24, 30, t.z + 32), t);
+      selectBuilding(id);
+    }
+
+    function toggleRoof() {
+      appState.roofOpen = !appState.roofOpen;
+      mainRoofGroup.visible = !appState.roofOpen;
+      saveState();
+      document.getElementById('roof-btn-label').textContent = appState.roofOpen ? 'ปิดหลังคา' : 'เปิดหลังคา (Cutaway)';
+      showToast(appState.roofOpen ? 'เปิดโหมด Cutaway View: แสดงผังห้องบริการภายในอาคารหลัก' : 'ปิดหลังคาอาคารหลักแล้ว');
+    }
+
+    function selectBuilding(id) {
+      if (appState.selectedId && appState.selectedId !== id) {
+        setBuildingHighlight(appState.selectedId, false);
+      }
+      appState.selectedId = id;
+      setBuildingHighlight(id, true);
+
+      const data = HOSPITAL_ZONES[id];
+      if (!data) return;
+
+      document.getElementById('detail-panel').classList.remove('translate-x-[120%]', 'opacity-0');
+      const badge = document.getElementById('detail-zone-badge');
+      badge.textContent = data.zoneBadge;
+      const badgeStyles = {
+        red: 'bg-red-600 text-white',
+        yellow: 'bg-yellow-400 text-slate-900',
+        green: 'bg-emerald-600 text-white',
+        black: 'bg-blue-900 text-blue-100 border border-blue-400',
+        pink: 'bg-pink-600 text-white',
+        dental: 'bg-teal-600 text-white',
+        admin: 'bg-violet-600 text-white',
+        ipd: 'bg-amber-700 text-white',
+        support: 'bg-sky-700 text-white'
+      };
+      badge.className = `text-[10px] font-heading font-bold px-2 py-0.5 rounded-full ${badgeStyles[data.zoneType] || badgeStyles.support}`;
+
+      const shiftLabels = {
+        day: 'ในเวลาราชการ (08:01-16:00)',
+        afternoon: 'เวรบ่าย (16:01-00:00)',
+        night: 'เวรดึก (00:01-08:00)'
+      };
+      document.getElementById('detail-shift-tag').textContent = shiftLabels[appState.shift];
+      document.getElementById('detail-title').textContent = data.name;
+      document.getElementById('detail-gps').innerHTML = `<i class="fa-solid fa-crosshairs text-sky-400"></i> <span>${data.gps}</span>`;
+      document.getElementById('detail-triage-text').textContent = data.triage;
+      document.getElementById('detail-roles-list').innerHTML = (data.roles[appState.shift] || []).map(r => `<li>${r}</li>`).join('');
+      document.getElementById('detail-equip-list').innerHTML = (data.equipment || []).map(e => `<li>${e}</li>`).join('');
+      document.getElementById('detail-note-input').value = appState.notes[id] || '';
+    }
+
+    function closeDetailPanel() {
+      document.getElementById('detail-panel').classList.add('translate-x-[120%]', 'opacity-0');
+      if (appState.selectedId) {
+        setBuildingHighlight(appState.selectedId, false);
+        appState.selectedId = null;
+      }
+    }
+
+    let noteTimer = null;
+    document.getElementById('detail-note-input').addEventListener('input', (e) => {
+      if (!appState.selectedId) return;
+      appState.notes[appState.selectedId] = e.target.value;
+      saveState();
+      const ind = document.getElementById('note-saved-indicator');
+      ind.style.opacity = '1';
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => { ind.style.opacity = '0'; }, 1500);
+    });
+
+    function setShift(shift) {
+      appState.shift = shift;
+      saveState();
+
+      ['day', 'afternoon', 'night'].forEach((s) => {
+        const btn = document.getElementById(`btn-shift-${s}`);
+        btn.className = s === shift
+          ? 'px-2.5 py-1.5 rounded-lg text-xs font-heading font-medium transition flex items-center gap-1.5 bg-sky-600 text-white shadow'
+          : 'px-2.5 py-1.5 rounded-lg text-xs font-heading font-medium transition flex items-center gap-1.5 text-slate-300 hover:bg-slate-700/60';
+      });
+
+      if (shift === 'day') {
+        scene.background.setHex(0xcce6ff); scene.fog.color.setHex(0xcce6ff);
+        sunLight.color.setHex(0xfffaf0); sunLight.intensity = 1.35; sunLight.position.set(65, 95, 55);
+        hemiLight.intensity = 0.8;
+        nightLampLights.forEach(l => { l.light.intensity = 0; l.bulb.material.emissiveIntensity = 0.2; });
+        windowMaterials.forEach(m => m.emissiveIntensity = 0.08);
+      } else if (shift === 'afternoon') {
+        scene.background.setHex(0xfdba74); scene.fog.color.setHex(0xfdba74);
+        sunLight.color.setHex(0xffedd5); sunLight.intensity = 1.05; sunLight.position.set(-75, 34, 35);
+        hemiLight.intensity = 0.55;
+        nightLampLights.forEach(l => { l.light.intensity = 0.65; l.bulb.material.emissiveIntensity = 0.85; });
+        windowMaterials.forEach(m => m.emissiveIntensity = 0.45);
+      } else {
+        scene.background.setHex(0x0b1120); scene.fog.color.setHex(0x0b1120);
+        sunLight.color.setHex(0x6366f1); sunLight.intensity = 0.38; sunLight.position.set(-20, 60, -35);
+        hemiLight.intensity = 0.28;
+        nightLampLights.forEach(l => { l.light.intensity = 1.8; l.bulb.material.emissiveIntensity = 1.9; });
+        windowMaterials.forEach(m => m.emissiveIntensity = 1.15);
+      }
+
+      if (appState.selectedId) selectBuilding(appState.selectedId);
+      updateSimulatorUI();
+    }
+
+    let simOpen = window.innerWidth >= 768;
+    function syncSimPanel() {
+      const panel = document.getElementById('simulator-panel');
+      if (simOpen) panel.classList.remove('-translate-x-[120%]', 'opacity-0');
+      else panel.classList.add('-translate-x-[120%]', 'opacity-0');
+    }
+    syncSimPanel();
+
+    function toggleSimulatorPanel() { simOpen = !simOpen; syncSimPanel(); }
+    function toggleLabels() {
+      appState.showLabels = !appState.showLabels;
+      saveState();
+      const btn = document.getElementById('btn-toggle-labels');
+      btn.classList.toggle('text-sky-300', appState.showLabels);
+      btn.classList.toggle('text-slate-500', !appState.showLabels);
+    }
+
+    function getPlanInfo() {
+      const { red, yellow, green, black } = appState.casualties;
+      const total = red + yellow + green + black;
+      if (total < 5 && red === 0) {
+        return { label: 'สถานะปกติ', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', desc: 'เกณฑ์ประกาศแผน: ผู้บาดเจ็บตั้งแต่ 5 รายขึ้นไป (พิจารณาผู้ป่วยสีแดงเป็นเกณฑ์แรก)' };
+      }
+      if (total > 15 || red > 3) {
+        return {
+          label: 'แผนที่ 3 (รุนแรงมาก)',
+          badgeClass: 'bg-red-600/30 text-red-200 border-red-500/60',
+          desc: appState.shift === 'day'
+            ? 'ระดมเจ้าหน้าที่ทั้งหมดใน รพ. • ประกาศเสียงตามสาย + รถ Ambulance เปิดไซเรนเขตบ้านพัก'
+            : 'ระดมเจ้าหน้าที่ทั้งหมดใน รพ. • รถ Ambulance เปิดไซเรนวิ่งวนเขตบ้านพัก 3 รอบ'
+        };
+      }
+      if (total >= 11 || red === 3) {
+        return {
+          label: 'แผนที่ 2 (รุนแรง)',
+          badgeClass: 'bg-orange-500/25 text-orange-200 border-orange-500/50',
+          desc: appState.shift === 'day'
+            ? 'ในเวลา: เจ้าหน้าที่คงเดิม • ประกาศเสียงตามสาย + ไซเรนเขตบ้านพัก'
+            : 'นอกเวลา: ตามพยาบาลช่วย 1-3 คน • รถ Ambulance วิ่งวนเขตบ้านพัก 3 รอบ'
+        };
+      }
+      return {
+        label: 'แผนที่ 1 (ไม่รุนแรง)',
+        badgeClass: 'bg-amber-500/25 text-amber-200 border-amber-500/50',
+        desc: appState.shift === 'day'
+          ? 'ในเวลา: เจ้าหน้าที่คงเดิม • แพทย์และหัวหน้าเวรประเมินสถานการณ์'
+          : 'นอกเวลา: ตามพยาบาลช่วย 1-2 คน • รถ Ambulance วิ่งวนเขตบ้านพัก 3 รอบ'
+      };
+    }
+
+    function updateSimulatorUI() {
+      const { red, yellow, green, black } = appState.casualties;
+      const total = red + yellow + green + black;
+      document.getElementById('count-red').textContent = red;
+      document.getElementById('count-yellow').textContent = yellow;
+      document.getElementById('count-green').textContent = green;
+      document.getElementById('count-black').textContent = black;
+      document.getElementById('sim-total-count').textContent = `รวม ${total} ราย`;
+
+      const plan = getPlanInfo();
+      const pill = document.getElementById('active-plan-pill');
+      pill.textContent = plan.label;
+      pill.className = `text-[11px] font-heading font-semibold px-2 py-0.5 rounded-full border ${plan.badgeClass}`;
+      document.getElementById('plan-level-badge').textContent = plan.label;
+      document.getElementById('plan-announce-text').textContent = plan.desc;
+    }
+
+    function adjustCasualty(type, delta) {
+      appState.casualties[type] = Math.max(0, appState.casualties[type] + delta);
+      saveState();
+      updateSimulatorUI();
+    }
+
+    function applyPlanPreset(level) {
+      if (level === 1) appState.casualties = { red: 2, yellow: 3, green: 4, black: 0 };
+      if (level === 2) appState.casualties = { red: 3, yellow: 5, green: 5, black: 1 };
+      if (level === 3) appState.casualties = { red: 5, yellow: 7, green: 8, black: 2 };
+      saveState();
+      updateSimulatorUI();
+      showToast(`ตั้งค่าสถานการณ์จำลอง แผนที่ ${level} เรียบร้อยแล้ว`);
+    }
+
+    let drillTime = 0;
+    function toggleDrill() {
+      appState.drillActive = !appState.drillActive;
+      flowGroup.visible = appState.drillActive;
+
+      const btn = document.getElementById('btn-start-drill');
+      const sirenDot = document.getElementById('header-siren-dot');
+      const loopBox = document.getElementById('ambulance-loop-status');
+
+      if (appState.drillActive) {
+        drillTime = 0;
+        if (!appState.roofOpen) toggleRoof();
+        btn.innerHTML = '<i class="fa-solid fa-stop"></i><span>หยุดการจำลอง (Stop Drill)</span>';
+        btn.className = 'col-span-2 py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-heading font-semibold text-xs shadow-lg flex items-center justify-center gap-2 transition';
+        sirenDot.classList.remove('hidden');
+        loopBox.classList.remove('hidden');
+        showToast('เริ่มจำลองแผน MCI! รถ Ambulance เปิดไซเรนวิ่งวนเขตบ้านพักบุคลากร 3 รอบ');
+      } else {
+        ambLoop.position.set(-12, 0.15, -20.5);
+        ambLoop.rotation.y = Math.PI / 2;
+        btn.innerHTML = '<i class="fa-solid fa-play"></i><span>เริ่มจำลองแผน MCI (Start Drill)</span>';
+        btn.className = 'col-span-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-heading font-semibold text-xs shadow-lg flex items-center justify-center gap-2 transition';
+        sirenDot.classList.add('hidden');
+        loopBox.classList.add('hidden');
+        showToast('หยุดการจำลองแผนแล้ว');
+      }
+    }
+
+    function resetDrill() {
+      if (appState.drillActive) toggleDrill();
+      appState.casualties = { red: 0, yellow: 0, green: 0, black: 0 };
+      saveState();
+      updateSimulatorUI();
+      showToast('รีเซ็ตข้อมูลการซ้อมแผนเรียบร้อย');
+    }
+
+    // GLTFLoader File Upload
+    const gltfLoader = new THREE.GLTFLoader();
+    document.getElementById('gltf-file-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          const model = gltf.scene;
+          model.position.set(-36, 0.2, 6);
+          model.scale.setScalar(2.0);
+          model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+          scene.add(model);
+          URL.revokeObjectURL(url);
+          showToast(`นำเข้าโมเดล 3 มิติ "${file.name}" สำเร็จ!`);
+        },
+        undefined,
+        () => showToast('ไม่สามารถโหลดไฟล์โมเดล 3 มิติได้ กรุณาตรวจสอบไฟล์ .glb/.gltf')
+      );
+      e.target.value = '';
+    });
+
+    function openMapModal() {
+      const m = document.getElementById('map-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeMapModal() {
+      const m = document.getElementById('map-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 3200);
+    }
+
+    setShift(appState.shift);
+    updateSimulatorUI();
+    document.getElementById('roof-btn-label').textContent = appState.roofOpen ? 'ปิดหลังคา' : 'เปิดหลังคา (Cutaway)';
+
+    // =========================================================================
+    // 14. ANIMATION LOOP & RESIZE
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      if (camAnim) {
+        camAnim.progress += dt * 2.2;
+        const t = Math.min(camAnim.progress, 1);
+        const ease = 1 - Math.pow(1 - t, 3);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+        controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
+        if (t >= 1) camAnim = null;
+      }
+
+      controls.update();
+
+      const flash = Math.sin(elapsed * 14) > 0;
+      [ambParked, ambLoop].forEach((a) => {
+        a.userData.redBeacon.material.emissiveIntensity = appState.drillActive ? (flash ? 3.2 : 0.1) : 0.3;
+        a.userData.blueBeacon.material.emissiveIntensity = appState.drillActive ? (!flash ? 3.2 : 0.1) : 0.3;
+      });
+
+      if (appState.drillActive) {
+        drillTime += dt;
+        flowPaths.forEach((fp) => {
+          const u = (elapsed * 0.32 + fp.offset) % 1;
+          fp.curve.getPointAt(u, fp.orb.position);
+        });
+
+        // Ambulance exits parking bay -> loops Staff Housing 3 times
+        const loopSpeed = 0.095;
+        const totalLoops = drillTime * loopSpeed;
+        const currentLoop = Math.min(3, Math.floor(totalLoops) + 1);
+        if (totalLoops < 3) {
+          const u = totalLoops % 1;
+          const pos = staffLoopCurve.getPointAt(u);
+          const nextPos = staffLoopCurve.getPointAt((u + 0.01) % 1);
+          ambLoop.position.copy(pos);
+          ambLoop.lookAt(nextPos);
+          document.getElementById('ambulance-loop-text').textContent = `รถ Ambulance วิ่งวนเขตบ้านพักบุคลากร รอบที่ ${currentLoop}/3`;
+        } else {
+          document.getElementById('ambulance-loop-text').textContent = `รถ Ambulance วิ่งวนแจ้งเหตุบ้านพักครบ 3 รอบแล้ว ✓`;
+        }
+      }
+
+      updateLabelsProjection();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
